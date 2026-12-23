@@ -17,6 +17,8 @@ and a running timer, opens into an AI chat, and tells you when an answer is read
   The island asks the app to copy (Ctrl+Insert) and then puts your clipboard back; Windows clipboard history, if on, may keep the text.
 - **Screenshot:** press **Ctrl+Alt+A** or the camera button and drag around part of the screen. The picture is sent only when you press Send or an action.
 - Text and pictures go to the AI service you have chosen. With a local Ollama model they stay on this PC.
+- **Calendar:** add a private iCal link in Settings (Google: "Secret address in iCal format"). The island shows the next event, reminds you before it starts,
+  has a **Join** button for Meet, Zoom, Teams and Webex, and **Ask** lets the AI look at your next 14 days. It can read the calendar but not change it.
 - **Files:** drop files on the pill to keep them at hand, then drag them out to copy them somewhere, or press **Ask** to have the AI read one.
   It reads text, PDF, Word, PowerPoint and pictures. The shelf only remembers where files are, and is emptied when the app closes.
 - **Music:** previous, play/pause and next work for any app that reports to Windows, such as Spotify or YouTube in a browser.
@@ -48,4 +50,4 @@ To try the app without keys, run `dotnet run --project tests/FakeAi -- serve`, s
 ## Next
 
 - Excel files in the shelf
-- Later: voice, side-by-side answers, calendar and prayer times
+- Later: voice, side-by-side answers, prayer times

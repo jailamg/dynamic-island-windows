@@ -124,6 +124,8 @@ Test("large screenshot is made smaller", whole.PixelWidth == 2000 && whole.Pixel
 
 await CheckFilesAsync();
 
+await CheckCalendarAsync();
+
 // Timer, with a clock the test controls
 var clock = 0L;
 var timer = new CountdownTimer(() => clock);
@@ -296,6 +298,65 @@ static async Task PlayAsync()
     GC.KeepAlive(player);
 }
 
+static string Ics(params string[] events) => "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nX-WR-CALNAME:Kerja\\, rumah\r\n"
+    + string.Concat(events.Select((e, i) => $"BEGIN:VEVENT\r\nUID:{(e.Contains("RECURRENCE-ID") ? 0 : i)}\r\nDTSTAMP:20260101T000000Z\r\n{e.Replace("|", "\r\n")}\r\nEND:VEVENT\r\n")) + "END:VCALENDAR\r\n";
+
+// Events around the present, for the "serve" mode.
+static string DemoCalendar(DateTime now)
+{
+    string T(DateTime t) => t.ToUniversalTime().ToString("yyyyMMdd'T'HHmmss'Z'");
+    string D(DateTime t) => t.ToString("yyyyMMdd");
+    var tomorrow = now.Date.AddDays(1);
+    return Ics(
+        $"DTSTART:{T(now.AddMinutes(8))}|DTEND:{T(now.AddMinutes(38))}|SUMMARY:Mesyuarat pasukan|LOCATION:Bilik 3|DESCRIPTION:https://meet.google.com/abc-defg-hij",
+        $"DTSTART:{T(tomorrow.AddHours(9))}|DTEND:{T(tomorrow.AddHours(10))}|SUMMARY:Demo Dynamic Island kepada pelanggan|LOCATION:Pejabat",
+        $"DTSTART:{T(tomorrow.AddHours(14))}|DTEND:{T(tomorrow.AddHours(15.5))}|SUMMARY:Semak bajet 2027",
+        $"DTSTART;VALUE=DATE:{D(tomorrow.AddDays(1))}|DTEND;VALUE=DATE:{D(tomorrow.AddDays(3))}|SUMMARY:Cuti",
+        $"DTSTART:{T(tomorrow.AddHours(17))}|DTEND:{T(tomorrow.AddHours(18))}|RRULE:FREQ=DAILY|SUMMARY:Senaman");
+}
+
+async Task CheckCalendarAsync()
+{
+    var now = new DateTime(2026, 12, 23, 12, 0, 0);
+    var utc = TimeZoneInfo.Local.GetUtcOffset(now);
+    DateTime FromUtc(int day, int hour) => new DateTime(2026, 12, day, hour, 0, 0) + utc;
+    IReadOnlyList<CalendarEntry> Read(params string[] events) => CalendarFeed.Read(Ics(events), now);
+
+    var one = Read("DTSTART:20261224T020000Z|DTEND:20261224T030000Z|SUMMARY:Satu\\, dua|LOCATION:Bilik 3");
+    Test("event in UTC", one is [{ Title: "Satu, dua", Place: "Bilik 3", AllDay: false, JoinUrl: null }] && one[0].Start == FromUtc(24, 2) && one[0].End == FromUtc(24, 3));
+    Test("event in a named time zone", Read("DTSTART;TZID=Asia/Kuala_Lumpur:20261224T100000|DTEND;TZID=Asia/Kuala_Lumpur:20261224T110000|SUMMARY:a") is [var kl] && kl.Start == FromUtc(24, 2));
+    Test("event in an Outlook time zone", Read("DTSTART;TZID=Singapore Standard Time:20261224T100000|DTEND;TZID=Singapore Standard Time:20261224T110000|SUMMARY:a") is [var sg] && sg.Start == FromUtc(24, 2));
+    Test("unknown time zone hides only that event", Read("DTSTART;TZID=Nowhere/X:20261224T100000|SUMMARY:bad", "DTSTART:20261224T020000Z|SUMMARY:good").Any(e => e.Title == "good"));
+    Test("all-day event under way", Read("DTSTART;VALUE=DATE:20261220|DTEND;VALUE=DATE:20261226|SUMMARY:Cuti") is [{ AllDay: true } trip] && trip.End == new DateTime(2026, 12, 26));
+    Test("event today without an end", Read("DTSTART;VALUE=DATE:20261223|SUMMARY:Hari ini") is [{ AllDay: true } today] && today.End == new DateTime(2026, 12, 24));
+    Test("past, far and cancelled events are left out", Read("DTSTART:20261201T020000Z|DTEND:20261201T030000Z|SUMMARY:a", "DTSTART:20270301T020000Z|DTEND:20270301T030000Z|SUMMARY:b",
+        "DTSTART:20261224T020000Z|DTEND:20261224T030000Z|STATUS:CANCELLED|SUMMARY:c").Count == 0);
+    var weekly = Read("DTSTART;TZID=Asia/Kuala_Lumpur:20200106T100000|DTEND;TZID=Asia/Kuala_Lumpur:20200106T110000|RRULE:FREQ=WEEKLY;BYDAY=MO|EXDATE;TZID=Asia/Kuala_Lumpur:20270104T100000|SUMMARY:Isnin",
+        "RECURRENCE-ID;TZID=Asia/Kuala_Lumpur:20261228T100000|DTSTART;TZID=Asia/Kuala_Lumpur:20261229T150000|DTEND;TZID=Asia/Kuala_Lumpur:20261229T160000|SUMMARY:Dipindah");
+    Test("repeating event, one moved and one deleted", weekly is [{ Title: "Dipindah" }] && weekly[0].Start == FromUtc(29, 7));
+    Test("meeting link", Read("DTSTART:20261224T020000Z|SUMMARY:a|LOCATION:https://zoom.us/j/123?pwd=x|DESCRIPTION:hi") is [{ JoinUrl: "https://zoom.us/j/123?pwd=x", Place: "" }]);
+    Test("other links are not joined", Read("DTSTART:20261224T020000Z|SUMMARY:a|DESCRIPTION:https://evilzoom.us/j/1 https://zoom.us.evil.com/j/1 https://meet.google.com@evil.com/x") is [{ JoinUrl: null }]);
+    Test("only https links", CalendarFeed.CleanLink("http://example.com/a.ics") is null && CalendarFeed.CleanLink("file:///C:/a.ics") is null
+        && CalendarFeed.CleanLink(" webcal://example.com/a.ics ")?.AbsoluteUri == "https://example.com/a.ics");
+
+    var feed = new CalendarFeed();
+    await feed.RefreshAsync([Url + "/calendar.ics"]);
+    var real = DateTime.Now;
+    Test("downloads a calendar", feed.Problem is null && feed.Entries.Count > 10 && feed.Upcoming(real).First().Title == "Mesyuarat pasukan");
+    var soon = feed.Soon(real, 10);
+    Test("reminds before the start", soon is not null && CalendarFeed.Reminder(soon, real) == "In 8 min · Mesyuarat pasukan" && feed.Soon(real, 5) is null && feed.Soon(real, 0) is null);
+    feed.MarkSeen(soon!, real);
+    Test("reminds again at the start", feed.Soon(real.AddMinutes(1), 10) is null && feed.Soon(soon!.Start, 10) == soon && feed.Soon(soon.Start.AddMinutes(2), 10) is null);
+    Test("calendar as text", feed.ForAi(real).Contains("Mesyuarat pasukan (Bilik 3)") && !feed.ForAi(real).Contains("http"));
+    var before = feed.Entries.Count;
+    await feed.RefreshAsync([Url + "/calendar.ics", Url + "/gone.ics"]);
+    Test("a broken link keeps the other calendar", feed.Entries.Count == before && feed.Problem!.Contains("no longer works"));
+    async Task<string> Fails(string link) { try { await CalendarFeed.LoadAsync(link, default); return ""; } catch (ChatException e) { return e.Message; } }
+    Test("a web page is explained", (await Fails(Url + "/page")).Contains("Secret address"));
+    Test("calendar offline", (await Fails("http://localhost:5598/a.ics")).Contains("could not be reached"));
+    Test("calendar name", (await CalendarFeed.LoadAsync(Url + "/calendar.ics", default)).Name == "Kerja, rumah");
+}
+
 async Task CheckFilesAsync()
 {
     var folder = Directory.CreateTempSubdirectory("island-test-").FullName;
@@ -361,6 +422,16 @@ void Handle(HttpListenerContext c)
     try
     {
         var path = c.Request.Url!.AbsolutePath;
+        if (path == "/calendar.ics")
+        {
+            var text = Encoding.UTF8.GetBytes(DemoCalendar(DateTime.Now));
+            c.Response.ContentType = "text/calendar";
+            c.Response.OutputStream.Write(text);
+            c.Response.Close();
+            return;
+        }
+        if (path == "/page") { var page = Encoding.UTF8.GetBytes("<html>Sign in</html>"); c.Response.OutputStream.Write(page); c.Response.Close(); return; }
+        if (path == "/gone.ics") { c.Response.StatusCode = 404; c.Response.Close(); return; }
         if (path.StartsWith("/gemini/")) { Gemini(c, path); return; }
         if (path.StartsWith("/api/")) { Ollama(c, path); return; }
         var isClaude = c.Request.Headers["anthropic-version"] is not null;

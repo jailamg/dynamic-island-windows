@@ -12,6 +12,8 @@ public partial class SettingsWindow : Window
     private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x5F, 0x5F, 0x64));
     private readonly Settings _settings;
     private readonly List<Row> _rows = [];
+    private readonly List<CalendarLink> _calendars;
+    private static readonly (string Text, int Minutes)[] Reminders = [("Off", 0), ("5 minutes", 5), ("10 minutes", 10), ("15 minutes", 15), ("30 minutes", 30)];
     private readonly CancellationTokenSource _closing = new();
 
     public bool Saved { get; private set; }
@@ -22,6 +24,10 @@ public partial class SettingsWindow : Window
         _settings = settings;
         MaxHeight = SystemParameters.WorkArea.Height - 20;
         foreach (var p in Providers.All) AddProvider(p);
+        _calendars = [.. settings.Calendars];
+        ShowCalendars();
+        RemindBox.ItemsSource = Reminders.Select(r => r.Text).ToList();
+        RemindBox.SelectedIndex = Math.Max(0, Array.FindIndex(Reminders, r => r.Minutes == settings.RemindBefore));
         HotkeyBox.ItemsSource = Hotkeys.All.Keys;
         SelectionBox.ItemsSource = ScreenshotBox.ItemsSource = Hotkeys.All.Keys.Append(Hotkeys.Off).ToList();
         HotkeyBox.SelectedItem = Hotkeys.All.ContainsKey(settings.Hotkey) ? settings.Hotkey : Hotkeys.Default;
@@ -85,9 +91,51 @@ public partial class SettingsWindow : Window
         _rows.Add(new Row(p, key, remove, model));
     }
 
+    private void ShowCalendars()
+    {
+        CalendarList.Children.Clear();
+        foreach (var calendar in _calendars)
+        {
+            var remove = new Button { Content = "Remove", Padding = new Thickness(12, 4, 12, 4) };
+            System.Windows.Automation.AutomationProperties.SetName(remove, $"Remove {calendar.Name}");
+            remove.Click += (_, _) => { _calendars.Remove(calendar); ShowCalendars(); };
+            var line = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+            DockPanel.SetDock(remove, Dock.Right);
+            line.Children.Add(remove);
+            line.Children.Add(new TextBlock { Text = calendar.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0) });
+            CalendarList.Children.Add(line);
+        }
+    }
+
+    private async void CalendarAdd_Click(object sender, RoutedEventArgs e) => await AddCalendarAsync();
+
+    private async Task<bool> AddCalendarAsync()
+    {
+        var link = CalendarBox.Password.Trim();
+        if (link.Length == 0) { CalendarStatus.Text = "Paste the link first."; return false; }
+        if (_calendars.Any(c => Settings.Decrypt(c.EncryptedLink) == link)) { CalendarStatus.Text = "This calendar is already added."; return false; }
+        CalendarAdd.IsEnabled = false;
+        CalendarStatus.Text = "Checking the link…";
+        try
+        {
+            var (name, entries) = await CalendarFeed.LoadAsync(link, _closing.Token);
+            _calendars.Add(new CalendarLink(name, Settings.Encrypt(link)));
+            ShowCalendars();
+            CalendarBox.Clear();
+            CalendarStatus.Text = $"Added. {(entries.Count == 1 ? "1 event" : $"{entries.Count} events")} in the next {CalendarFeed.Days} days. Press Save to keep it.";
+            return true;
+        }
+        catch (OperationCanceledException) { return false; }
+        catch (ChatException ex) { CalendarStatus.Text = ex.Message; return false; }
+        finally { CalendarAdd.IsEnabled = true; }
+    }
+
+    private void GoogleCalendar_Click(object sender, RoutedEventArgs e) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://calendar.google.com/calendar/r/settings") { UseShellExecute = true });
+
     private static TextBlock Label(string text) => new() { Text = text, Margin = new Thickness(0, 6, 0, 4) };
 
-    private void Save_Click(object sender, RoutedEventArgs e)
+    private async void Save_Click(object sender, RoutedEventArgs e)
     {
         string open = (string)HotkeyBox.SelectedItem, selection = (string)SelectionBox.SelectedItem, screenshot = (string)ScreenshotBox.SelectedItem;
         if (open == selection || open == screenshot || (selection == screenshot && selection != Hotkeys.Off))
@@ -95,6 +143,17 @@ public partial class SettingsWindow : Window
             ShowError("Each shortcut must be different.");
             return;
         }
+        // A link that was pasted but not added yet is meant to be saved too.
+        if (CalendarBox.Password.Trim().Length > 0)
+        {
+            if (!CalendarAdd.IsEnabled) return; // still being checked
+            if (!await AddCalendarAsync())
+            {
+                if (IsLoaded) ShowError($"The calendar was not added: {CalendarStatus.Text}");
+                return;
+            }
+        }
+        (_settings.Calendars, _settings.RemindBefore) = (_calendars, Reminders[RemindBox.SelectedIndex].Minutes);
         foreach (var row in _rows)
         {
             if (row.Key.Password.Trim().Length > 0) _settings.SetKey(row.Provider.Id, row.Key.Password);
