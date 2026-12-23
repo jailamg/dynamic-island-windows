@@ -9,6 +9,8 @@ public sealed class Settings
 {
     public string Provider { get; set; } = "claude";
     public string Hotkey { get; set; } = Hotkeys.Default;
+    public string SelectionHotkey { get; set; } = "Ctrl+Alt+S";
+    public string ScreenshotHotkey { get; set; } = "Ctrl+Alt+A";
     public Dictionary<string, string> Models { get; set; } = [];
     public Dictionary<string, string> EncryptedKeys { get; set; } = [];
 

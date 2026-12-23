@@ -21,7 +21,10 @@ public partial class SettingsWindow : Window
         _settings = settings;
         foreach (var p in Providers.All) AddProvider(p);
         HotkeyBox.ItemsSource = Hotkeys.All.Keys;
+        SelectionBox.ItemsSource = ScreenshotBox.ItemsSource = Hotkeys.All.Keys.Append(Hotkeys.Off).ToList();
         HotkeyBox.SelectedItem = Hotkeys.All.ContainsKey(settings.Hotkey) ? settings.Hotkey : Hotkeys.Default;
+        SelectionBox.SelectedItem = Hotkeys.All.ContainsKey(settings.SelectionHotkey) ? settings.SelectionHotkey : Hotkeys.Off;
+        ScreenshotBox.SelectedItem = Hotkeys.All.ContainsKey(settings.ScreenshotHotkey) ? settings.ScreenshotHotkey : Hotkeys.Off;
         Closed += (_, _) => _closing.Cancel();
     }
 
@@ -75,6 +78,12 @@ public partial class SettingsWindow : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
+        string open = (string)HotkeyBox.SelectedItem, selection = (string)SelectionBox.SelectedItem, screenshot = (string)ScreenshotBox.SelectedItem;
+        if (open == selection || open == screenshot || (selection == screenshot && selection != Hotkeys.Off))
+        {
+            ShowError("Each shortcut must be different.");
+            return;
+        }
         foreach (var row in _rows)
         {
             if (row.Key.Password.Trim().Length > 0) _settings.SetKey(row.Provider.Id, row.Key.Password);
@@ -85,16 +94,21 @@ public partial class SettingsWindow : Window
             if (model.Length == 0 || model == row.Provider.DefaultModel) _settings.Models.Remove(row.Provider.Id);
             else _settings.Models[row.Provider.Id] = model;
         }
-        _settings.Hotkey = (string)HotkeyBox.SelectedItem;
+        (_settings.Hotkey, _settings.SelectionHotkey, _settings.ScreenshotHotkey) = (open, selection, screenshot);
         try { _settings.Save(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ErrorText.Text = $"Could not save: {ex.Message}";
-            ErrorText.Visibility = Visibility.Visible;
+            ShowError($"Could not save: {ex.Message}");
             return;
         }
         Saved = true;
         Close();
+    }
+
+    private void ShowError(string text)
+    {
+        ErrorText.Text = text;
+        ErrorText.Visibility = Visibility.Visible;
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();

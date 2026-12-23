@@ -9,6 +9,7 @@ public sealed class OllamaProvider(string? baseUrl = null) : IChatProvider
 {
     // Loading a model into memory for the first message can take minutes on a slow disk.
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(5) };
+    private const int Context = 8192;
     private readonly string _base = (baseUrl ?? "http://127.0.0.1:11434").TrimEnd('/');
 
     public string Id => "ollama";
@@ -20,16 +21,20 @@ public sealed class OllamaProvider(string? baseUrl = null) : IChatProvider
     public Task StreamAsync(string apiKey, string model, IReadOnlyList<ChatTurn> history, Action<string> onText, CancellationToken ct) =>
         Guard(ct, async () =>
         {
+            // Ollama would silently drop what does not fit. About 3 characters to a token, leaving room for the answer.
+            if (history[^1].Text.Length > (Context - 2000) * 3)
+                throw new ChatException("This text is too long for Ollama in this app. Select a shorter part, or use Claude or ChatGPT.");
             if (model.Length == 0) model = await PickModelAsync(ct);
             using var request = new HttpRequestMessage(HttpMethod.Post, _base + "/api/chat")
             {
                 Content = JsonContent.Create(new
                 {
                     model,
-                    messages = history.Select(t => new { role = t.FromUser ? "user" : "assistant", content = t.Text })
-                        .Prepend(new { role = "system", content = Prompt.System }),
+                    messages = history.Select(t => new { role = t.FromUser ? "user" : "assistant", content = t.Text, images = t.Image is { } i ? new[] { i.Base64 } : [] })
+                        .Prepend(new { role = "system", content = Prompt.System, images = Array.Empty<string>() }),
                     think = false, // small local models are much quicker without it
                     stream = true,
+                    options = new { num_ctx = Context },
                 }),
             };
             using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);

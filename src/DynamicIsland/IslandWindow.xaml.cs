@@ -11,8 +11,8 @@ namespace DynamicIsland;
 
 public partial class IslandWindow : Window
 {
-    private const int HotkeyId = 1;
-    private const double OpenWidth = 600, EmptyHeight = 150, ChatHeight = 520, MediaHeight = 54;
+    private const int OpenKey = 1, SelectionKey = 2, ScreenshotKey = 3;
+    private const double OpenWidth = 600, EmptyHeight = 150, ChatHeight = 520, MediaHeight = 54, AttachHeight = 88;
 
     private static readonly Brush Working = Frozen("#FF9F0A"), Ready = Frozen("#30D158"), Failed = Frozen("#FF453A");
     private static readonly Brush UserBubble = Frozen("#0A5CC2");
@@ -26,6 +26,9 @@ public partial class IslandWindow : Window
         Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Alarm01.wav"));
     private long _alarmStops;
     private double _pillWidth;
+    private Attachment? _attachment;
+    /// <summary>Getting text or a picture from the screen: the island stays out of the way.</summary>
+    private bool _capturing;
     private CancellationTokenSource? _reply;
     private SettingsWindow? _settingsWindow;
     private IChatProvider _provider;
@@ -72,25 +75,36 @@ public partial class IslandWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         Native.HideFromAltTab(hwnd);
         HwndSource.FromHwnd(hwnd).AddHook(OnMessage);
-        if (!RegisterHotkey(_settings.Hotkey))
-            Notify($"{_settings.Hotkey} is in use", Failed);
+        if (RegisterHotkeys() is { } taken)
+            Notify($"{taken} is in use", Failed);
         else if (!_settings.IsReady(_provider))
             Notify("Click to set up AI", Working);
     }
 
-    private bool RegisterHotkey(string name)
+    /// <summary>Returns the first shortcut that another program already uses, or null.</summary>
+    private string? RegisterHotkeys()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
-        Native.UnregisterHotKey(hwnd, HotkeyId);
-        var (modifiers, key) = Hotkeys.All.TryGetValue(name, out var h) ? h : Hotkeys.All[Hotkeys.Default];
-        return Native.RegisterHotKey(hwnd, HotkeyId, modifiers, key);
+        (int Id, string Name)[] wanted =
+        [
+            (OpenKey, Hotkeys.All.ContainsKey(_settings.Hotkey) ? _settings.Hotkey : Hotkeys.Default),
+            (SelectionKey, _settings.SelectionHotkey), (ScreenshotKey, _settings.ScreenshotHotkey),
+        ];
+        foreach (var (id, _) in wanted) Native.UnregisterHotKey(hwnd, id);
+        string? taken = null;
+        foreach (var (id, name) in wanted)
+            if (Hotkeys.All.TryGetValue(name, out var h) && !Native.RegisterHotKey(hwnd, id, h.Modifiers, h.Key)) taken ??= name;
+        return taken;
     }
 
     private nint OnMessage(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
         if (msg == Native.WmHotkey)
         {
-            if (_open) Collapse(); else Expand();
+            if (wParam == SelectionKey) _ = AskAboutSelectionAsync();
+            else if (wParam == ScreenshotKey) _ = AskAboutScreenAsync();
+            else if (_open) Collapse();
+            else if (!_capturing) Expand();
             handled = true;
         }
         return 0;
@@ -107,7 +121,7 @@ public partial class IslandWindow : Window
     private void Tick()
     {
         // Stay out of the way of games, videos and presentations.
-        Island.Visibility = !_open && Native.FullScreenAppRunning() ? Visibility.Hidden : Visibility.Visible;
+        Island.Visibility = _capturing || (!_open && Native.FullScreenAppRunning()) ? Visibility.Hidden : Visibility.Visible;
 
         if (_timer.CheckFinished())
         {
@@ -192,7 +206,8 @@ public partial class IslandWindow : Window
         // A tall draft message makes the empty panel grow with it.
         var draft = Math.Max(0, Math.Min(Input.ActualHeight, 110) - 22);
         var media = MediaRow.Visibility == Visibility.Visible ? MediaHeight : 0;
-        Resize(OpenWidth, media + (Messages.Children.Count == 0 ? EmptyHeight + draft : ChatHeight), 28, 420);
+        var attached = AttachRow.Visibility == Visibility.Visible ? AttachHeight : 0;
+        Resize(OpenWidth, media + (Messages.Children.Count == 0 ? EmptyHeight + attached + draft : ChatHeight), 28, 420);
     }
 
     private void Resize(double width, double height, double radius, int ms)
@@ -203,6 +218,125 @@ public partial class IslandWindow : Window
         Island.BeginAnimation(WidthProperty, new DoubleAnimation(width, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease });
         Island.BeginAnimation(HeightProperty, new DoubleAnimation(height, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease });
     }
+
+    // ---- Selected text and screenshots ----
+
+    private sealed record Attachment(string? Text, ImageAttachment? Image);
+
+    private static readonly (string Label, string Prompt)[] TextActions =
+    [
+        ("Summarize", "Summarize the selected text briefly, in the same language as the text."),
+        ("Translate", "Translate the selected text to Malay. If it is already in Malay, translate it to English. Give only the translation."),
+        ("Fix writing", "Correct the spelling, grammar and wording of the selected text. Keep its language, meaning and tone. Give only the corrected text."),
+        ("Explain", "Explain the selected text simply, in the same language as the text."),
+    ];
+
+    private static readonly (string Label, string Prompt)[] ImageActions =
+    [
+        ("Explain", "Explain briefly what this screenshot shows. If it shows an error, say how to fix it."),
+        ("Read text", "Write out the text in this screenshot exactly as it is, and nothing else."),
+        ("Translate", "Translate the text in this screenshot to Malay. If it is already in Malay, translate it to English. Give only the translation."),
+    ];
+
+    private async Task AskAboutSelectionAsync()
+    {
+        if (_capturing || _settingsWindow is not null) return;
+        if (_open) { Input.Focus(); return; } // the island itself is in front: there is no other selection to read
+        _capturing = true;
+        string? text;
+        try { text = await SelectedText.CopyAsync(); }
+        finally { _capturing = false; }
+        if (text is not null) Attach(new Attachment(text, null));
+        Expand();
+        if (text is null)
+        {
+            AddNote("No selected text was found. Select some text in another app first. If that app runs as administrator, copy the text and paste it here instead.");
+            ResizeOpen();
+            Scroll.ScrollToEnd();
+        }
+    }
+
+    private async Task AskAboutScreenAsync()
+    {
+        if (_capturing || _settingsWindow is not null) return;
+        _capturing = true;
+        ImageAttachment? image = null;
+        string? problem = null;
+        var wasOpen = _open;
+        try
+        {
+            Collapse();
+            Island.Visibility = Visibility.Hidden;
+            await Task.Delay(120); // until the island is really gone from the screen
+            image = await ScreenshotWindow.CaptureAsync();
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or System.Runtime.InteropServices.ExternalException or ArgumentException)
+        {
+            problem = "Windows did not allow a screenshot just now.";
+        }
+        finally { _capturing = false; Tick(); }
+        if (image is not null) Attach(new Attachment(null, image));
+        if (image is not null || problem is not null || wasOpen) Expand();
+        if (problem is not null) { AddNote(problem); ResizeOpen(); }
+    }
+
+    private void Attach(Attachment? attachment)
+    {
+        _attachment = attachment;
+        AttachRow.Visibility = attachment is null ? Visibility.Collapsed : Visibility.Visible;
+        AttachActions.Children.Clear();
+        AttachImage.ImageSource = null;
+        if (attachment is not null)
+        {
+            AttachPicture.Visibility = attachment.Image is null ? Visibility.Collapsed : Visibility.Visible;
+            if (attachment.Image is { } image)
+            {
+                var picture = ReadImage(image, 300);
+                AttachImage.ImageSource = picture;
+                AttachTitle.Text = "Screenshot";
+                AttachDetail.Text = "Choose an action or type a question";
+            }
+            else
+            {
+                AttachTitle.Text = $"Selected text · {attachment.Text!.Length:N0} characters";
+                AttachDetail.Text = Short(attachment.Text, 200);
+            }
+            foreach (var (label, prompt) in attachment.Image is null ? TextActions : ImageActions)
+            {
+                var button = new Button { Content = label, Style = (Style)FindResource("FlatButton"), Background = (Brush)FindResource("Raised"), Margin = new Thickness(0, 0, 6, 0) };
+                button.Click += async (_, _) => await SendAsync(label, prompt);
+                AttachActions.Children.Add(button);
+            }
+        }
+        if (_open) ResizeOpen();
+    }
+
+    private static System.Windows.Media.Imaging.BitmapImage ReadImage(ImageAttachment image, int width)
+    {
+        var picture = new System.Windows.Media.Imaging.BitmapImage();
+        picture.BeginInit();
+        picture.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+        picture.DecodePixelWidth = width;
+        picture.StreamSource = new MemoryStream(image.Data);
+        picture.EndInit();
+        picture.Freeze();
+        return picture;
+    }
+
+    /// <summary>One line, for previews.</summary>
+    private static string Short(string text, int length)
+    {
+        var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return line.Length <= length ? line : line[..length].TrimEnd() + "…";
+    }
+
+    private void AttachRemove_Click(object sender, RoutedEventArgs e)
+    {
+        Attach(null);
+        Input.Focus();
+    }
+
+    private async void Screenshot_Click(object sender, RoutedEventArgs e) => await AskAboutScreenAsync();
 
     // ---- Media ----
 
@@ -324,17 +458,23 @@ public partial class IslandWindow : Window
             : $"Ask {_provider.Name} anything";
     }
 
-    private async Task SendAsync()
+    /// <summary>Sends what is typed, or a ready-made action on the attachment (its label is shown, its prompt is sent).</summary>
+    private async Task SendAsync(string? label = null, string? prompt = null)
     {
-        var text = Input.Text.Trim();
-        if (text.Length == 0 || _reply is not null) return;
+        var typed = Input.Text.Trim();
+        var attachment = _attachment;
+        if (_reply is not null || (typed.Length == 0 && attachment is null)) return;
+        if (typed.Length == 0 && label is null) (label, prompt) = attachment!.Image is null ? TextActions[^1] : ImageActions[0];
         if (!_settings.IsReady(_provider)) { OpenSettings(); return; }
         var key = _settings.KeyFor(_provider.Id) ?? "";
 
         var provider = _provider;
-        var question = new ChatTurn(true, text);
-        Input.Clear();
-        AddBubble(text, fromUser: true);
+        var ask = prompt ?? typed;
+        var question = new ChatTurn(true, attachment?.Text is { } selection ? $"{ask}\n\n<selection>\n{selection}\n</selection>" : ask, attachment?.Image);
+        // An action button leaves a half-typed message alone.
+        if (label is null) Input.Clear();
+        Attach(null);
+        AddBubble(label ?? typed, fromUser: true, attachment: attachment);
         var status = AddNote($"{provider.Name} is thinking…");
         ResizeOpen();
         TextBox? bubble = null;
@@ -375,10 +515,15 @@ public partial class IslandWindow : Window
             _history.Add(question);
             _history.Add(new ChatTurn(false, answer.ToString()));
         }
-        else if (Input.Text.Length == 0)
+        else
         {
-            Input.Text = text; // nothing usable came back: hand the question back so it can be sent again
-            Input.CaretIndex = text.Length;
+            // Nothing usable came back: hand the question back so it can be sent again.
+            if (label is null && Input.Text.Length == 0)
+            {
+                Input.Text = typed;
+                Input.CaretIndex = typed.Length;
+            }
+            if (attachment is not null && _attachment is null) Attach(attachment);
         }
         if (problem is null && answer.Length == 0) problem = $"{provider.Name} sent an empty answer.";
         if (problem is not null) { AddNote(problem); Scroll.ScrollToEnd(); }
@@ -391,7 +536,7 @@ public partial class IslandWindow : Window
         Tabs.IsEnabled = !busy;
     }
 
-    private TextBox AddBubble(string text, bool fromUser, string? name = null)
+    private TextBox AddBubble(string text, bool fromUser, string? name = null, Attachment? attachment = null)
     {
         // A read-only TextBox, so the text can be selected and copied.
         var box = new TextBox
@@ -404,7 +549,11 @@ public partial class IslandWindow : Window
         var content = new StackPanel();
         if (name is not null)
             content.Children.Add(new TextBlock { Text = name, Foreground = (Brush)FindResource("Muted"), FontSize = 11.5, Margin = new Thickness(2, 0, 0, 2) });
+        if (attachment?.Image is { } image)
+            content.Children.Add(new Image { Source = ReadImage(image, 520), MaxWidth = 260, MaxHeight = 130, Margin = new Thickness(0, 2, 0, 6), HorizontalAlignment = HorizontalAlignment.Left });
         content.Children.Add(box);
+        if (attachment?.Text is { } quoted)
+            content.Children.Add(new TextBlock { Text = Short(quoted, 160), Foreground = Brushes.White, Opacity = 0.75, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 4, 2, 0) });
         Messages.Children.Add(new Border
         {
             Child = content, CornerRadius = new CornerRadius(16), Padding = new Thickness(10, 7, 10, 8), Margin = new Thickness(0, 0, 0, 8),
@@ -438,7 +587,7 @@ public partial class IslandWindow : Window
             _settingsWindow = null;
             if (!saved) return;
             ShowProvider();
-            if (!RegisterHotkey(_settings.Hotkey)) { Notify($"{_settings.Hotkey} is in use", Failed); return; }
+            if (RegisterHotkeys() is { } taken) { Notify($"{taken} is in use", Failed); return; }
             Expand();
         };
         _settingsWindow.Show();
@@ -470,6 +619,7 @@ public partial class IslandWindow : Window
         SetBusy(false);
         _history.Clear();
         Messages.Children.Clear();
+        Attach(null);
         ResizeOpen();
         Input.Focus();
     }

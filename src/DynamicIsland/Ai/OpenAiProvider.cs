@@ -28,7 +28,7 @@ public sealed partial class OpenAiProvider(string? baseUrl = null) : IChatProvid
             {
                 model,
                 instructions = Prompt.System,
-                input = history.Select(t => new { role = t.FromUser ? "user" : "assistant", content = t.Text }),
+                input = history.Select(t => new { role = t.FromUser ? "user" : "assistant", content = Content(t) }),
                 max_output_tokens = Prompt.MaxTokens,
                 store = false,
                 stream = true,
@@ -65,6 +65,12 @@ public sealed partial class OpenAiProvider(string? baseUrl = null) : IChatProvid
             }
             throw new ChatException("The connection to ChatGPT ended early, so the answer may be incomplete.", keepPartial: true);
         });
+
+    private static object Content(ChatTurn t) => t.Image is not { } image ? t.Text : new object[]
+    {
+        new { type = "input_text", text = t.Text },
+        new { type = "input_image", image_url = $"data:{image.Type};base64,{image.Base64}" },
+    };
 
     public async Task<IReadOnlyList<string>> ListModelsAsync(string apiKey, CancellationToken ct)
     {
