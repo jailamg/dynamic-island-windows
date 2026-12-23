@@ -143,6 +143,18 @@ talk.Add(new ChatTurn(true, "one"), [("a", "from a"), ("b", "from b")]);
 talk.Add(new ChatTurn(true, "nobody answered"), []);
 Test("side by side: each AI sees its own answers", string.Join("|", talk.For("b", second).Select(t => t.Text)) == "one|from b|two" && talk.For("a", second)[1].Text == "from a");
 Test("side by side: a third AI sees the first answer", talk.For("c", second)[1] is { Text: "from a", FromUser: false } && talk.For("c", second).Count == 3);
+var worst = 21.0;
+for (var i = 0; i < 9 * 9 * 9; i++) // every kind of colour
+{
+    var body = System.Windows.Media.Color.FromRgb((byte)(i % 9 * 31), (byte)(i / 9 % 9 * 31), (byte)(i / 81 * 31));
+    if (body == System.Windows.Media.Colors.Black) continue;
+    var p = new Look(body, BarShape.Pill, BarFinish.Solid).Palette();
+    foreach (var on in new[] { body, p["Raised"] })
+        foreach (var words in new[] { "Text", "Muted", "Red", "Orange", "Green", "Blue" }) worst = Math.Min(worst, Look.Contrast(p[words], on));
+    foreach (var (words, on) in new[] { ("Text", "Soft"), ("Text", "RaisedHover"), ("OnAccent", "Accent"), ("OnStrong", "Strong"), ("OnOrange", "Orange"), ("OnGreen", "Green") }) worst = Math.Min(worst, Look.Contrast(p[words], p[on]));
+}
+Test($"every bar colour is easy to read (lowest contrast {worst:0.0})", worst >= 4.5);
+Test("a damaged look falls back to black", Look.From(new Settings { BarColour = "red!", BarShape = "9", BarFinish = "" }) == new Look(System.Windows.Media.Colors.Black, BarShape.Pill, BarFinish.Solid));
 Test("Markdown is shown as text", PlainText.From("## Title\n**Bold:** a\n*   one\n  * two") == "Title\nBold: a\n• one\n  • two");
 Test("code is left alone", PlainText.From("x = 2**3 * 4**2\n```\n* a **b**\n```") == "x = 2**3 * 4**2\n```\n* a **b**\n```");
 await CheckCalendarAsync();

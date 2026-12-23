@@ -41,6 +41,7 @@ public partial class IslandWindow : Window
         foreach (UIElement row in PeekRows.Children) row.CacheMode = new BitmapCache { SnapsToDevicePixels = true }; // fading and moving it is then cheap
         _settings = settings;
         _provider = Providers.All.FirstOrDefault(p => p.Id == settings.Provider) ?? Providers.All[0];
+        ShowLook();
         ShowProvider();
         ShowShelf();
         ShowTimer();
@@ -87,6 +88,44 @@ public partial class IslandWindow : Window
             demo.Start();
         }
 #endif
+    }
+
+    // ---- Look ----
+
+    private void ShowLook()
+    {
+        var look = Look.From(_settings);
+        // The window's own colours go before the ones in App.xaml, so Settings keeps its dark look.
+        foreach (var key in _lookKeys) Resources.Remove(key);
+        _lookKeys = [];
+        foreach (var (key, colour) in look.Palette())
+        {
+            var brush = new SolidColorBrush(colour);
+            brush.Freeze();
+            Resources[key] = brush;
+            _lookKeys.Add(key);
+        }
+        Island.Fill = look.Fill();
+        Island.Shape = look.Shape;
+        Island.Margin = new Thickness(0, look.Shape == BarShape.Notch ? 0 : 6, 0, 0); // a notch hangs from the edge of the screen
+    }
+
+    private List<string> _lookKeys = [];
+
+    /// <summary>After a change in Settings: what was made in code is made again in the new colours.</summary>
+    private void ChangeLook()
+    {
+        ShowLook();
+        ShowShelf();
+        ShowCalendar();
+        ShowTimer();
+        ShowPill();
+    }
+
+    private static TextBlock Coloured(TextBlock text, string colour)
+    {
+        text.SetResourceReference(TextBlock.ForegroundProperty, colour);
+        return text;
     }
 
     // ---- Window, hotkey ----
@@ -269,7 +308,7 @@ public partial class IslandWindow : Window
         PeekSong.Visibility = song is null ? Visibility.Collapsed : Visibility.Visible;
         (PeekTitle.Text, PeekArtist.Text, PeekArt.ImageSource, PeekToggle.Content) = (song?.Title, song?.Artist, song?.Art, song?.Playing == true ? "\uE769" : "\uE768");
         var next = _calendar.Upcoming(now).FirstOrDefault();
-        (PeekEvent.Text, PeekEvent.Foreground) = _notice is { } notice ? (notice.Text, notice.Dot)
+        (PeekEvent.Text, PeekEvent.Foreground) = _notice is { } notice ? (notice.Text, (Brush)FindResource("Text"))
             : next is null ? ("", null) : ($"{CalendarFeed.When(next, now)} · {next.Title}", (Brush)FindResource("Red"));
         PeekEvent.Visibility = PeekEvent.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -383,7 +422,7 @@ public partial class IslandWindow : Window
     private void OpenSettings(SettingsPage page, string? provider = null)
     {
         if (_settingsWindow is not null) { _settingsWindow.Activate(); return; }
-        _settingsWindow = new SettingsWindow(_settings, page, provider) { TryShortcuts = RegisterHotkeys };
+        _settingsWindow = new SettingsWindow(_settings, page, provider) { TryShortcuts = RegisterHotkeys, LookChanged = ChangeLook };
         ShowPeek(false);
         Collapse();
         var calendars = _settings.Calendars.ToList();
