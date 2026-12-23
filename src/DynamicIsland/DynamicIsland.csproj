@@ -4,7 +4,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputType>WinExe</OutputType>
     <!-- The Windows 10 version adds the API for what is playing -->
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -15,8 +15,8 @@
     <Product>Dynamic Island</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Suggests a Windows Forms setting; this is a WPF app, which reads the manifest -->
-    <NoWarn>$(NoWarn);WFAC010</NoWarn>
-    <Version>0.8.1</Version>
+    <NoWarn>$(NoWarn);WFAC010;WFO0003</NoWarn>
+    <Version>0.9.0</Version>
     <!-- No code from outside can be loaded at the start through DOTNET_STARTUP_HOOKS -->
     <StartupHookSupport>false</StartupHookSupport>
     <!-- The exact content of every package is written down in packages.lock.json; publish.ps1 refuses anything else -->
@@ -48,7 +48,6 @@
     <PackageReference Include="Anthropic" Version="13.25.0" />
     <PackageReference Include="Ical.Net" Version="5.2.4" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 
 </Project>
