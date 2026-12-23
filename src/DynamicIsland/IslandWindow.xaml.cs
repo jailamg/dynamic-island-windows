@@ -12,7 +12,7 @@ namespace DynamicIsland;
 public partial class IslandWindow : Window
 {
     private const int HotkeyId = 1;
-    private const double OpenWidth = 600, EmptyHeight = 112, ChatHeight = 470;
+    private const double OpenWidth = 600, EmptyHeight = 150, ChatHeight = 520, MediaHeight = 54;
 
     private static readonly Brush Working = Frozen("#FF9F0A"), Ready = Frozen("#30D158"), Failed = Frozen("#FF453A");
     private static readonly Brush UserBubble = Frozen("#0A5CC2");
@@ -20,6 +20,12 @@ public partial class IslandWindow : Window
     private readonly Settings _settings;
     private readonly List<ChatTurn> _history = [];
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly CountdownTimer _timer = new();
+    private readonly MediaControl _media;
+    private readonly System.Media.SoundPlayer _alarm = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Alarm01.wav"));
+    private long _alarmStops;
+    private double _pillWidth;
     private CancellationTokenSource? _reply;
     private SettingsWindow? _settingsWindow;
     private IChatProvider _provider;
@@ -41,6 +47,10 @@ public partial class IslandWindow : Window
         }
         ShowProvider();
 
+        _media = new MediaControl(Dispatcher);
+        _media.Changed += ShowMedia;
+        _ = _media.StartAsync();
+
         _clock.Tick += (_, _) => Tick();
         _clock.Start();
         ShowPill();
@@ -51,8 +61,8 @@ public partial class IslandWindow : Window
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         Closed += (_, _) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _open) { Collapse(); e.Handled = true; } };
-        Island.MouseEnter += (_, _) => { if (!_open) Resize(PillWidth() + 14, 38, 19, 160); };
-        Island.MouseLeave += (_, _) => { if (!_open) Resize(PillWidth(), 34, 17, 160); };
+        Island.MouseEnter += (_, _) => { if (!_open) ResizePill(160); };
+        Island.MouseLeave += (_, _) => { if (!_open) ResizePill(160); };
     }
 
     // ---- Window, hotkey ----
@@ -98,7 +108,15 @@ public partial class IslandWindow : Window
     {
         // Stay out of the way of games, videos and presentations.
         Island.Visibility = !_open && Native.FullScreenAppRunning() ? Visibility.Hidden : Visibility.Visible;
-        if (_notice is null) PillText.Text = DateTime.Now.ToString("HH:mm");
+
+        if (_timer.CheckFinished())
+        {
+            StartAlarm();
+            ShowTimer();
+        }
+        if (_alarmStops != 0 && Environment.TickCount64 > _alarmStops) StopAlarm();
+        if (_timer.State == TimerState.Running) TimerText.Text = _timer.Text;
+        if (!_open) ShowPill();
     }
 
     // ---- Open, close, pill ----
@@ -108,6 +126,7 @@ public partial class IslandWindow : Window
         if (_settingsWindow is not null) { _settingsWindow.Activate(); return; }
         _open = true;
         _notice = null;
+        StopAlarm();
         Island.Visibility = Visibility.Visible;
         Pill.Visibility = Visibility.Collapsed;
         Panel.Visibility = Visibility.Visible;
@@ -122,10 +141,12 @@ public partial class IslandWindow : Window
         if (!_open) return;
         _open = false;
         if (_reply is not null) _notice = ($"{_provider.Name} is answering…", Working);
+        if (_timer.State == TimerState.Finished) { StopAlarm(); _timer.Cancel(); ShowTimer(); }
         Panel.BeginAnimation(OpacityProperty, null);
         Panel.Opacity = 0;
         Panel.Visibility = Visibility.Collapsed;
         Pill.Visibility = Visibility.Visible;
+        _pillWidth = 0; // coming from the open size
         ShowPill();
     }
 
@@ -138,22 +159,40 @@ public partial class IslandWindow : Window
 
     private void ShowPill()
     {
-        PillText.Text = _notice?.Text ?? DateTime.Now.ToString("HH:mm");
-        Dot.Fill = _notice?.Dot ?? (Brush)FindResource("Muted");
-        Resize(PillWidth(), 34, 17, 380);
+        // Most urgent first: timer done, AI news, song, clock. A running timer is shown next to any of them.
+        (PillText.Text, Dot.Fill) =
+            _timer.State == TimerState.Finished ? ("Time's up", Working)
+            : _notice is { } notice ? notice
+            : _media.Current is { Playing: true } song ? (song.Artist.Length > 0 ? $"{song.Title} · {song.Artist}" : song.Title, Ready)
+            : (DateTime.Now.ToString("HH:mm"), (Brush)FindResource("Muted"));
+        PillTimer.Text = _timer.Text;
+        PillTimer.Opacity = _timer.State == TimerState.Paused ? 0.55 : 1;
+        PillTimer.Visibility = _timer.State is TimerState.Running or TimerState.Paused ? Visibility.Visible : Visibility.Collapsed;
+
+        // Runs every tick, so animate only when the size really changes.
+        if (Math.Abs(PillWidth() - _pillWidth) > 1) ResizePill(380);
+    }
+
+    private void ResizePill(int ms)
+    {
+        _pillWidth = PillWidth();
+        if (Island.IsMouseOver) Resize(_pillWidth + 14, 38, 19, ms); else Resize(_pillWidth, 34, 17, ms);
     }
 
     private double PillWidth()
     {
-        PillText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        return Math.Max(110, PillText.DesiredSize.Width + 56);
+        var any = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        PillText.Measure(any);
+        PillTimer.Measure(any); // zero when hidden; includes its margin
+        return Math.Max(110, PillText.DesiredSize.Width + PillTimer.DesiredSize.Width + 56);
     }
 
     private void ResizeOpen()
     {
         // A tall draft message makes the empty panel grow with it.
         var draft = Math.Max(0, Math.Min(Input.ActualHeight, 110) - 22);
-        Resize(OpenWidth, Messages.Children.Count == 0 ? EmptyHeight + draft : ChatHeight, 28, 420);
+        var media = MediaRow.Visibility == Visibility.Visible ? MediaHeight : 0;
+        Resize(OpenWidth, media + (Messages.Children.Count == 0 ? EmptyHeight + draft : ChatHeight), 28, 420);
     }
 
     private void Resize(double width, double height, double radius, int ms)
@@ -163,6 +202,107 @@ public partial class IslandWindow : Window
         var ease = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = _open ? 0.25 : 0.15 };
         Island.BeginAnimation(WidthProperty, new DoubleAnimation(width, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease });
         Island.BeginAnimation(HeightProperty, new DoubleAnimation(height, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease });
+    }
+
+    // ---- Media ----
+
+    private void ShowMedia()
+    {
+        var song = _media.Current;
+        var visible = song is not null ? Visibility.Visible : Visibility.Collapsed;
+        var resize = MediaRow.Visibility != visible;
+        MediaRow.Visibility = visible;
+        if (song is not null)
+        {
+            MediaTitle.Text = song.Title;
+            MediaArtist.Text = song.Artist;
+            MediaArtist.Visibility = song.Artist.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            MediaArt.ImageSource = song.Art;
+            MediaToggle.Content = song.Playing ? "\uE769" : "\uE768";
+            MediaToggle.ToolTip = song.Playing ? "Pause" : "Play";
+            MediaToggle.IsEnabled = song.CanToggle;
+            MediaPrevious.IsEnabled = song.CanPrevious;
+            MediaNext.IsEnabled = song.CanNext;
+        }
+        if (!_open) ShowPill(); else if (resize) ResizeOpen();
+    }
+
+    private async void MediaPrevious_Click(object sender, RoutedEventArgs e) => await _media.PreviousAsync();
+    private async void MediaToggle_Click(object sender, RoutedEventArgs e) => await _media.ToggleAsync();
+    private async void MediaNext_Click(object sender, RoutedEventArgs e) => await _media.NextAsync();
+
+    // ---- Timer ----
+
+    private void ShowTimer()
+    {
+        var state = _timer.State;
+        TimerSetup.Visibility = state == TimerState.Idle ? Visibility.Visible : Visibility.Collapsed;
+        TimerActive.Visibility = state == TimerState.Idle ? Visibility.Collapsed : Visibility.Visible;
+        TimerText.Text = state == TimerState.Finished ? "Time's up" : _timer.Text;
+        TimerPause.Content = state == TimerState.Paused ? "Resume" : "Pause";
+        TimerPause.Visibility = TimerAdd.Visibility = state == TimerState.Finished ? Visibility.Collapsed : Visibility.Visible;
+        TimerCancel.Content = state == TimerState.Finished ? "Dismiss" : "Cancel timer";
+        _clock.Interval = TimeSpan.FromMilliseconds(state == TimerState.Running ? 200 : 1000);
+    }
+
+    private void StartTimer(TimeSpan length)
+    {
+        _timer.Start(length);
+        TimerMinutes.Clear();
+        ShowTimer();
+        Input.Focus();
+    }
+
+    private void StartAlarm()
+    {
+        _alarmStops = Environment.TickCount64 + 20_000;
+        try { _alarm.PlayLooping(); }
+        catch (Exception e) when (e is IOException or InvalidOperationException or TimeoutException) { System.Media.SystemSounds.Exclamation.Play(); }
+    }
+
+    private void StopAlarm()
+    {
+        if (_alarmStops == 0) return;
+        _alarmStops = 0;
+        _alarm.Stop();
+    }
+
+    private void TimerPreset_Click(object sender, RoutedEventArgs e) =>
+        StartTimer(TimeSpan.FromMinutes(int.Parse((string)((Button)sender).Tag)));
+
+    private void TimerStart_Click(object sender, RoutedEventArgs e)
+    {
+        if (CountdownTimer.ParseMinutes(TimerMinutes.Text) is { } length) StartTimer(length);
+    }
+
+    private void TimerMinutes_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        TimerStart_Click(sender, e);
+    }
+
+    private void TimerMinutes_TextChanged(object sender, TextChangedEventArgs e) =>
+        TimerStart.IsEnabled = CountdownTimer.ParseMinutes(TimerMinutes.Text) is not null;
+
+    private void TimerPause_Click(object sender, RoutedEventArgs e)
+    {
+        if (_timer.State == TimerState.Paused) _timer.Resume(); else _timer.Pause();
+        ShowTimer();
+    }
+
+    private void TimerAdd_Click(object sender, RoutedEventArgs e)
+    {
+        _timer.Add(TimeSpan.FromMinutes(1));
+        ShowTimer();
+    }
+
+    private void TimerCancel_Click(object sender, RoutedEventArgs e)
+    {
+        StopAlarm();
+        _timer.Cancel();
+        ShowTimer();
+        Input.Focus();
     }
 
     // ---- Chat ----
