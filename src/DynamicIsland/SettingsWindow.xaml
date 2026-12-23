@@ -3,7 +3,16 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Dynamic Island settings" Width="480" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Background="#FAFAFA">
-    <StackPanel Margin="22,18,22,20">
+    <DockPanel Margin="22,18,0,20">
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,0,22,0">
+            <TextBlock x:Name="ErrorText" Foreground="#B3261E" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button Content="Cancel" IsCancel="True" Padding="16,6" Margin="0,0,8,0" Click="Cancel_Click"/>
+                <Button Content="Save" IsDefault="True" Padding="20,6" Click="Save_Click"/>
+            </StackPanel>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="0,0,22,0">
         <StackPanel x:Name="ProviderList"/>
         <TextBlock Text="Shortcuts" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
         <Grid>
@@ -17,11 +26,8 @@
             <ComboBox x:Name="ScreenshotBox" Grid.Row="2" Grid.Column="1" Padding="8,5" AutomationProperties.Name="Shortcut to ask about the screen"/>
         </Grid>
         <TextBlock Foreground="#5F5F64" FontSize="12" TextWrapping="Wrap" Margin="0,16,0,0"
-                   Text="API keys are encrypted on this PC for your Windows account. Claude and ChatGPT charge your API account for what you use. Ollama runs on this PC and is free."/>
-        <TextBlock x:Name="ErrorText" Foreground="#B3261E" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Content="Cancel" IsCancel="True" Padding="16,6" Margin="0,0,8,0" Click="Cancel_Click"/>
-            <Button Content="Save" IsDefault="True" Padding="20,6" Click="Save_Click"/>
+                   Text="API keys are encrypted on this PC for your Windows account."/>
         </StackPanel>
-    </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </Window>

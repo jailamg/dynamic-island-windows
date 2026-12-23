@@ -14,6 +14,7 @@ public sealed class OllamaProvider(string? baseUrl = null) : IChatProvider
 
     public string Id => "ollama";
     public string Name => "Ollama";
+    public string Note => "Free. Runs on this PC, so nothing leaves it.";
     public bool NeedsKey => false;
     /// <summary>Empty: which models exist depends on the PC, so one is picked from those installed.</summary>
     public string DefaultModel => "";
@@ -21,6 +22,8 @@ public sealed class OllamaProvider(string? baseUrl = null) : IChatProvider
     public Task StreamAsync(string apiKey, string model, IReadOnlyList<ChatTurn> history, Action<string> onText, CancellationToken ct) =>
         Guard(ct, async () =>
         {
+            if (history[^1].File is { IsPdf: true })
+                throw new ChatException("This PDF is a scan without text, which Ollama cannot read. Use Gemini, Claude or ChatGPT, or take a screenshot of the page.");
             // Ollama would silently drop what does not fit. About 3 characters to a token, leaving room for the answer.
             if (history[^1].Text.Length > (Context - 2000) * 3)
                 throw new ChatException("This text is too long for Ollama in this app. Select a shorter part, or use Claude or ChatGPT.");
@@ -30,7 +33,7 @@ public sealed class OllamaProvider(string? baseUrl = null) : IChatProvider
                 Content = JsonContent.Create(new
                 {
                     model,
-                    messages = history.Select(t => new { role = t.FromUser ? "user" : "assistant", content = t.Text, images = t.Image is { } i ? new[] { i.Base64 } : [] })
+                    messages = history.Select(t => new { role = t.FromUser ? "user" : "assistant", content = t.Text, images = t.File is { IsPdf: false } f ? new[] { f.Base64 } : [] })
                         .Prepend(new { role = "system", content = Prompt.System, images = Array.Empty<string>() }),
                     think = false, // small local models are much quicker without it
                     stream = true,

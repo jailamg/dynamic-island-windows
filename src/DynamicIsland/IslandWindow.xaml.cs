@@ -12,7 +12,7 @@ namespace DynamicIsland;
 public partial class IslandWindow : Window
 {
     private const int OpenKey = 1, SelectionKey = 2, ScreenshotKey = 3;
-    private const double OpenWidth = 600, EmptyHeight = 150, ChatHeight = 520, MediaHeight = 54, AttachHeight = 88;
+    private const double OpenWidth = 600, EmptyHeight = 150, ChatHeight = 520, MediaHeight = 54, AttachHeight = 88, ShelfHeight = 42;
 
     private static readonly Brush Working = Frozen("#FF9F0A"), Ready = Frozen("#30D158"), Failed = Frozen("#FF453A");
     private static readonly Brush UserBubble = Frozen("#0A5CC2");
@@ -29,6 +29,9 @@ public partial class IslandWindow : Window
     private Attachment? _attachment;
     /// <summary>Getting text or a picture from the screen: the island stays out of the way.</summary>
     private bool _capturing;
+    /// <summary>A file is being dragged out of the shelf: the island stays open until it is dropped.</summary>
+    private bool _dragging;
+    private readonly List<string> _files = [];
     private CancellationTokenSource? _reply;
     private SettingsWindow? _settingsWindow;
     private IChatProvider _provider;
@@ -60,7 +63,7 @@ public partial class IslandWindow : Window
 
         Loaded += (_, _) => Place();
         SourceInitialized += OnSourceInitialized;
-        Deactivated += (_, _) => { if (_settingsWindow is null) Collapse(); };
+        Deactivated += (_, _) => { if (_settingsWindow is null && !_dragging) Collapse(); };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         Closed += (_, _) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _open) { Collapse(); e.Handled = true; } };
@@ -175,7 +178,8 @@ public partial class IslandWindow : Window
     {
         // Most urgent first: timer done, AI news, song, clock. A running timer is shown next to any of them.
         (PillText.Text, Dot.Fill) =
-            _timer.State == TimerState.Finished ? ("Time's up", Working)
+            _dropHint ? ("Drop to keep here", Ready)
+            : _timer.State == TimerState.Finished ? ("Time's up", Working)
             : _notice is { } notice ? notice
             : _media.Current is { Playing: true } song ? (song.Artist.Length > 0 ? $"{song.Title} · {song.Artist}" : song.Title, Ready)
             : (DateTime.Now.ToString("HH:mm"), (Brush)FindResource("Muted"));
@@ -206,8 +210,9 @@ public partial class IslandWindow : Window
         // A tall draft message makes the empty panel grow with it.
         var draft = Math.Max(0, Math.Min(Input.ActualHeight, 110) - 22);
         var media = MediaRow.Visibility == Visibility.Visible ? MediaHeight : 0;
+        var shelf = ShelfRow.Visibility == Visibility.Visible ? ShelfHeight : 0;
         var attached = AttachRow.Visibility == Visibility.Visible ? AttachHeight : 0;
-        Resize(OpenWidth, media + (Messages.Children.Count == 0 ? EmptyHeight + attached + draft : ChatHeight), 28, 420);
+        Resize(OpenWidth, media + shelf + (Messages.Children.Count == 0 ? EmptyHeight + attached + draft : ChatHeight), 28, 420);
     }
 
     private void Resize(double width, double height, double radius, int ms)
@@ -221,21 +226,22 @@ public partial class IslandWindow : Window
 
     // ---- Selected text and screenshots ----
 
-    private sealed record Attachment(string? Text, ImageAttachment? Image);
+    private sealed record Attachment(string? Text, FileAttachment? File, string? Name = null);
 
     private static readonly (string Label, string Prompt)[] TextActions =
     [
-        ("Summarize", "Summarize the selected text briefly, in the same language as the text."),
-        ("Translate", "Translate the selected text to Malay. If it is already in Malay, translate it to English. Give only the translation."),
-        ("Fix writing", "Correct the spelling, grammar and wording of the selected text. Keep its language, meaning and tone. Give only the corrected text."),
-        ("Explain", "Explain the selected text simply, in the same language as the text."),
+        ("Summarize", "Summarize this text briefly, in the same language as the text."),
+        ("Translate", "Translate this text to Malay. If it is already in Malay, translate it to English. Give only the translation."),
+        ("Fix writing", "Correct the spelling, grammar and wording of this text. Keep its language, meaning and tone. Give only the corrected text."),
+        ("Explain", "Explain this text simply, in the same language as the text."),
     ];
 
     private static readonly (string Label, string Prompt)[] ImageActions =
     [
-        ("Explain", "Explain briefly what this screenshot shows. If it shows an error, say how to fix it."),
-        ("Read text", "Write out the text in this screenshot exactly as it is, and nothing else."),
-        ("Translate", "Translate the text in this screenshot to Malay. If it is already in Malay, translate it to English. Give only the translation."),
+        ("Explain", "Explain briefly what this shows. If it shows an error, say how to fix it."),
+        ("Summarize", "Summarize this briefly, in the language it is written in."),
+        ("Read text", "Write out the text in this exactly as it is, and nothing else."),
+        ("Translate", "Translate the text in this to Malay. If it is already in Malay, translate it to English. Give only the translation."),
     ];
 
     private async Task AskAboutSelectionAsync()
@@ -260,7 +266,7 @@ public partial class IslandWindow : Window
     {
         if (_capturing || _settingsWindow is not null) return;
         _capturing = true;
-        ImageAttachment? image = null;
+        FileAttachment? image = null;
         string? problem = null;
         var wasOpen = _open;
         try
@@ -288,20 +294,19 @@ public partial class IslandWindow : Window
         AttachImage.ImageSource = null;
         if (attachment is not null)
         {
-            AttachPicture.Visibility = attachment.Image is null ? Visibility.Collapsed : Visibility.Visible;
-            if (attachment.Image is { } image)
+            AttachPicture.Visibility = attachment.File is { IsPdf: false } ? Visibility.Visible : Visibility.Collapsed;
+            if (attachment.File is { } file)
             {
-                var picture = ReadImage(image, 300);
-                AttachImage.ImageSource = picture;
-                AttachTitle.Text = "Screenshot";
+                if (!file.IsPdf) AttachImage.ImageSource = ReadImage(file, 300);
+                AttachTitle.Text = attachment.Name ?? "Screenshot";
                 AttachDetail.Text = "Choose an action or type a question";
             }
             else
             {
-                AttachTitle.Text = $"Selected text · {attachment.Text!.Length:N0} characters";
+                AttachTitle.Text = $"{attachment.Name ?? "Selected text"} · {attachment.Text!.Length:N0} characters";
                 AttachDetail.Text = Short(attachment.Text, 200);
             }
-            foreach (var (label, prompt) in attachment.Image is null ? TextActions : ImageActions)
+            foreach (var (label, prompt) in attachment.File is null ? TextActions : ImageActions)
             {
                 var button = new Button { Content = label, Style = (Style)FindResource("FlatButton"), Background = (Brush)FindResource("Raised"), Margin = new Thickness(0, 0, 6, 0) };
                 button.Click += async (_, _) => await SendAsync(label, prompt);
@@ -311,7 +316,7 @@ public partial class IslandWindow : Window
         if (_open) ResizeOpen();
     }
 
-    private static System.Windows.Media.Imaging.BitmapImage ReadImage(ImageAttachment image, int width)
+    private static System.Windows.Media.Imaging.BitmapImage ReadImage(FileAttachment image, int width)
     {
         var picture = new System.Windows.Media.Imaging.BitmapImage();
         picture.BeginInit();
@@ -337,6 +342,144 @@ public partial class IslandWindow : Window
     }
 
     private async void Screenshot_Click(object sender, RoutedEventArgs e) => await AskAboutScreenAsync();
+
+    // ---- File shelf ----
+
+    private void Island_DragOver(object sender, DragEventArgs e)
+    {
+        // Only real files, and not the shelf's own files being dragged out.
+        var files = !_dragging && e.Data.GetDataPresent(DataFormats.FileDrop);
+        // Copy means the file itself is never moved: the shelf only remembers where it is.
+        e.Effects = !files ? DragDropEffects.None : e.AllowedEffects.HasFlag(DragDropEffects.Copy) ? DragDropEffects.Copy : DragDropEffects.Link;
+        e.Handled = true;
+        if (files && !_open && !_dropHint) { _dropHint = true; ShowPill(); }
+    }
+
+    private void Island_DragLeave(object sender, DragEventArgs e) => EndDropHint();
+
+    private void Island_Drop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        _dropHint = false;
+        if (_dragging || e.Data.GetData(DataFormats.FileDrop) is not string[] paths) { if (!_open) ShowPill(); return; }
+        AddFiles(paths);
+        Notify(_files.Count == 1 ? "1 file kept" : $"{_files.Count} files kept", Ready);
+    }
+
+    private bool _dropHint;
+
+    private void EndDropHint()
+    {
+        if (!_dropHint) return;
+        _dropHint = false;
+        if (!_open) ShowPill();
+    }
+
+    private void AddFiles(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+            if (!_files.Contains(path, StringComparer.OrdinalIgnoreCase)) _files.Add(path);
+        ShowShelf();
+    }
+
+    private void ShowShelf()
+    {
+        Shelf.Children.Clear();
+        foreach (var path in _files) Shelf.Children.Add(FileChip(path));
+        ShelfRow.Visibility = _files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_open) ResizeOpen();
+    }
+
+    private Border FileChip(string path)
+    {
+        var name = Path.GetFileName(path) is { Length: > 0 } n ? n : path;
+        var label = new TextBlock
+        {
+            Text = name, Foreground = (Brush)FindResource("Text"), FontSize = 12, MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(11, 0, 4, 0),
+        };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(label);
+        row.Children.Add(ChipButton("Ask", $"Ask about {name}", async () => await AskAboutFileAsync(path)));
+        row.Children.Add(ChipButton("✕", $"Remove {name}", () => { _files.Remove(path); ShowShelf(); return Task.CompletedTask; }));
+        var chip = new Border
+        {
+            Child = row, Background = (Brush)FindResource("Raised"), CornerRadius = new CornerRadius(15), Height = 30, Margin = new Thickness(0, 0, 6, 0),
+            Cursor = Cursors.Hand, ToolTip = $"{path}\nDrag to copy it somewhere",
+        };
+
+        Point? from = null;
+        // Captured, so that a quick drag still counts once the mouse has left the chip.
+        chip.MouseLeftButtonDown += (_, e) => { from = e.GetPosition(this); chip.CaptureMouse(); };
+        chip.MouseLeftButtonUp += (_, _) => chip.ReleaseMouseCapture();
+        chip.LostMouseCapture += (_, _) => from = null;
+        chip.MouseMove += (_, e) =>
+        {
+            if (from is not { } start || e.LeftButton != MouseButtonState.Pressed) return;
+            var moved = e.GetPosition(this) - start;
+            if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            chip.ReleaseMouseCapture();
+            DragOut(chip, path);
+        };
+        return chip;
+    }
+
+    private Button ChipButton(string text, string name, Func<Task> action)
+    {
+        var button = new Button { Content = text, Style = (Style)FindResource("FlatButton"), Padding = new Thickness(7, 3, 7, 4) };
+        System.Windows.Automation.AutomationProperties.SetName(button, name);
+        button.Click += async (_, _) => await action();
+        return button;
+    }
+
+    private void DragOut(DependencyObject source, string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path))
+        {
+            _files.Remove(path);
+            ShowShelf();
+            Tell($"{Path.GetFileName(path)} is no longer there. It may have been moved or deleted.");
+            return;
+        }
+        var data = new DataObject();
+        data.SetFileDropList([path]);
+        _dragging = true;
+        try { DragDrop.DoDragDrop(source, data, DragDropEffects.Copy); }
+        finally { _dragging = false; }
+        if (!IsActive) Collapse();
+    }
+
+    private async Task AskAboutFileAsync(string path)
+    {
+        try
+        {
+            var content = await FileReader.ReadAsync(path);
+            Attach(new Attachment(content.Text, content.File, Path.GetFileName(path)));
+            Input.Focus();
+        }
+        catch (ChatException e) { Tell(e.Message); }
+    }
+
+    /// <summary>Shows a message from the app itself in the conversation.</summary>
+    private void Tell(string text)
+    {
+        AddNote(text);
+        if (_open) ResizeOpen();
+        Scroll.ScrollToEnd();
+    }
+
+    private void ShelfClear_Click(object sender, RoutedEventArgs e)
+    {
+        _files.Clear();
+        ShowShelf();
+        Input.Focus();
+    }
+
+    private void Shelf_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        ShelfScroll.ScrollToHorizontalOffset(ShelfScroll.HorizontalOffset - e.Delta);
+        e.Handled = true;
+    }
 
     // ---- Media ----
 
@@ -464,13 +607,13 @@ public partial class IslandWindow : Window
         var typed = Input.Text.Trim();
         var attachment = _attachment;
         if (_reply is not null || (typed.Length == 0 && attachment is null)) return;
-        if (typed.Length == 0 && label is null) (label, prompt) = attachment!.Image is null ? TextActions[^1] : ImageActions[0];
+        if (typed.Length == 0 && label is null) (label, prompt) = attachment!.File is null ? TextActions[^1] : ImageActions[0];
         if (!_settings.IsReady(_provider)) { OpenSettings(); return; }
         var key = _settings.KeyFor(_provider.Id) ?? "";
 
         var provider = _provider;
         var ask = prompt ?? typed;
-        var question = new ChatTurn(true, attachment?.Text is { } selection ? $"{ask}\n\n<selection>\n{selection}\n</selection>" : ask, attachment?.Image);
+        var question = new ChatTurn(true, attachment?.Text is { } selection ? $"{ask}\n\n{(attachment.Name is { } file ? $"File: {file}\n" : "")}<selection>\n{selection}\n</selection>" : ask, attachment?.File);
         // An action button leaves a half-typed message alone.
         if (label is null) Input.Clear();
         Attach(null);
@@ -549,11 +692,11 @@ public partial class IslandWindow : Window
         var content = new StackPanel();
         if (name is not null)
             content.Children.Add(new TextBlock { Text = name, Foreground = (Brush)FindResource("Muted"), FontSize = 11.5, Margin = new Thickness(2, 0, 0, 2) });
-        if (attachment?.Image is { } image)
+        if (attachment?.File is { IsPdf: false } image)
             content.Children.Add(new Image { Source = ReadImage(image, 520), MaxWidth = 260, MaxHeight = 130, Margin = new Thickness(0, 2, 0, 6), HorizontalAlignment = HorizontalAlignment.Left });
         content.Children.Add(box);
-        if (attachment?.Text is { } quoted)
-            content.Children.Add(new TextBlock { Text = Short(quoted, 160), Foreground = Brushes.White, Opacity = 0.75, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 4, 2, 0) });
+        if ((attachment?.Name ?? (attachment?.Text is { } quoted ? Short(quoted, 160) : null)) is { } source)
+            content.Children.Add(new TextBlock { Text = source, Foreground = Brushes.White, Opacity = 0.75, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 4, 2, 0) });
         Messages.Children.Add(new Border
         {
             Child = content, CornerRadius = new CornerRadius(16), Padding = new Thickness(10, 7, 10, 8), Margin = new Thickness(0, 0, 0, 8),

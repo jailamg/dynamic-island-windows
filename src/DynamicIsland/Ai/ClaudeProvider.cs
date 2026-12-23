@@ -9,6 +9,8 @@ public sealed class ClaudeProvider(string? baseUrl = null) : IChatProvider
     public string Id => "claude";
     public string Name => "Claude";
     public string DefaultModel => "claude-opus-5-6";
+    public string KeyUrl => "https://platform.claude.com/settings/keys";
+    public string Note => "Charges your Claude API account for what you use.";
 
     // Models that accept server-side fallback: if a safety check declines a message,
     // Anthropic may answer it with another Claude model instead.
@@ -59,14 +61,16 @@ public sealed class ClaudeProvider(string? baseUrl = null) : IChatProvider
             }
         });
 
-    private static BetaUserMessageParam UserMessage(ChatTurn t) => t.Image is not { } image ? new() { Content = t.Text } : new()
+    private static BetaUserMessageParam UserMessage(ChatTurn t) => t.File is not { } file ? new() { Content = t.Text } : new()
     {
         Content = new List<BetaContentBlockParam>
         {
-            new BetaImageBlockParam
-            {
-                Source = new BetaBase64ImageSource { Data = image.Base64, MediaType = image.Type == "image/jpeg" ? MediaType.ImageJpeg : MediaType.ImagePng },
-            },
+            file.IsPdf
+                ? new BetaRequestDocumentBlock { Source = new BetaBase64PdfSource { Data = file.Base64 } }
+                : new BetaImageBlockParam
+                {
+                    Source = new BetaBase64ImageSource { Data = file.Base64, MediaType = file.Type == "image/jpeg" ? MediaType.ImageJpeg : MediaType.ImagePng },
+                },
             new BetaTextBlockParam { Text = t.Text },
         },
     };

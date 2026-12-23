@@ -15,6 +15,8 @@ public sealed partial class OpenAiProvider(string? baseUrl = null) : IChatProvid
     public string Id => "openai";
     public string Name => "ChatGPT";
     public string DefaultModel => "gpt-6.2-sol";
+    public string KeyUrl => "https://platform.openai.com/api-keys";
+    public string Note => "Charges your OpenAI API account for what you use.";
 
     // The model list also holds audio, image and other models that cannot chat.
     [GeneratedRegex("audio|image|realtime|transcribe|tts|live|search|instruct|codex|oss|cyber")]
@@ -66,10 +68,12 @@ public sealed partial class OpenAiProvider(string? baseUrl = null) : IChatProvid
             throw new ChatException("The connection to ChatGPT ended early, so the answer may be incomplete.", keepPartial: true);
         });
 
-    private static object Content(ChatTurn t) => t.Image is not { } image ? t.Text : new object[]
+    private static object Content(ChatTurn t) => t.File is not { } file ? t.Text : new object[]
     {
         new { type = "input_text", text = t.Text },
-        new { type = "input_image", image_url = $"data:{image.Type};base64,{image.Base64}" },
+        file.IsPdf
+            ? new { type = "input_file", filename = "document.pdf", file_data = $"data:{file.Type};base64,{file.Base64}" }
+            : new { type = "input_image", image_url = $"data:{file.Type};base64,{file.Base64}" },
     };
 
     public async Task<IReadOnlyList<string>> ListModelsAsync(string apiKey, CancellationToken ct)

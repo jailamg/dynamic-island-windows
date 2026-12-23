@@ -1,4 +1,4 @@
-// A local stand-in for the Claude, OpenAI and Ollama APIs, so the app can be tested without keys or cost.
+// A local stand-in for the Claude, OpenAI, Gemini and Ollama APIs, so the app can be tested without keys or cost.
 //   dotnet run          runs the checks
 //   dotnet run -- player plays two silent test tracks, to try the media controls
 //   dotnet run -- media  checks the media controls on those tracks, without opening a window
@@ -42,8 +42,8 @@ if (args.Contains("serve"))
 }
 
 var failed = 0;
-IChatProvider claude = new ClaudeProvider(Url), openai = new OpenAiProvider(Url + "/v1"), ollama = new OllamaProvider(Url);
-foreach (var p in new[] { claude, openai, ollama })
+IChatProvider claude = new ClaudeProvider(Url), openai = new OpenAiProvider(Url + "/v1"), gemini = new GeminiProvider(Url + "/gemini"), ollama = new OllamaProvider(Url);
+foreach (var p in new[] { claude, openai, gemini, ollama })
 {
     await Check(p, "normal answer", "ok", "hello", text: "Hello from the fake server.");
     await Check(p, "cut off keeps text", "ok", "cut", text: "Hello from the fake server.", error: "cut off", keep: true);
@@ -61,8 +61,10 @@ foreach (var p in new[] { claude, openai, ollama })
     // Shared history reaches the service in order
     await p.StreamAsync("ok", p.DefaultModel, [new(true, "one"), new(false, "two"), new(true, "three")], _ => { }, default);
     using var sent = JsonDocument.Parse(lastBody);
-    var turns = sent.RootElement.GetProperty(p == openai ? "input" : "messages").EnumerateArray()
-        .Select(m => m.GetProperty("role").GetString() + ":" + m.GetProperty("content").GetString());
+    var turns = sent.RootElement.GetProperty(p == openai ? "input" : p == gemini ? "contents" : "messages").EnumerateArray()
+        .Select(m => p == gemini
+            ? m.GetProperty("role").GetString()!.Replace("model", "assistant") + ":" + m.GetProperty("parts")[0].GetProperty("text").GetString()
+            : m.GetProperty("role").GetString() + ":" + m.GetProperty("content").GetString());
     Report(p, "history", string.Join(",", turns.Where(t => !t.StartsWith("system:"))) == "user:one,assistant:two,user:three");
 }
 Report(ollama, "picks the SEA-LION model", JsonDocument.Parse(lastBody).RootElement.GetProperty("model").GetString() == "x/SEA-LION:latest");
@@ -70,11 +72,12 @@ await Check(ollama, "error partway", "ok", "fail", error: "out of memory");
 await Check(new OllamaProvider("http://localhost:5598"), "not running", "ok", "hello", error: "is not running");
 
 // Pictures: each service has its own format
-var picture = new ImageAttachment([1, 2, 3], "image/jpeg");
+var picture = new FileAttachment([1, 2, 3], "image/jpeg");
 foreach (var (p, wanted) in new[]
 {
     (claude, """{"content":[{"source":{"data":"AQID","media_type":"image/jpeg","type":"base64"},"type":"image"},{"text":"what is this","type":"text"}]}"""),
     (openai, """{"content":[{"type":"input_text","text":"what is this"},{"type":"input_image","image_url":"data:image/jpeg;base64,AQID"}]}"""),
+    (gemini, """{"parts":[{"inlineData":{"mimeType":"image/jpeg","data":"AQID"}},{"text":"what is this"}]}"""),
     (ollama, """{"content":"what is this","images":["AQID"]}"""),
 })
 {
@@ -82,18 +85,34 @@ foreach (var (p, wanted) in new[]
     var sentPicture = SortKeys(lastBody).Contains(SortKeys(wanted)[1..^1]);
     Report(p, "sends a picture", sentPicture, sentPicture ? null : lastBody);
 }
+var scan = new FileAttachment([1, 2, 3], FileAttachment.Pdf);
+foreach (var (p, wanted) in new[]
+{
+    (claude, """{"source":{"data":"AQID","media_type":"application/pdf","type":"base64"},"type":"document"}"""),
+    (openai, """{"type":"input_file","filename":"document.pdf","file_data":"data:application/pdf;base64,AQID"}"""),
+    (gemini, """{"inlineData":{"mimeType":"application/pdf","data":"AQID"}}"""),
+})
+{
+    await p.StreamAsync("ok", p.DefaultModel, [new(true, "what is this", scan)], _ => { }, default);
+    Report(p, "sends a scanned PDF", SortKeys(lastBody).Contains(SortKeys(wanted)));
+}
+await Check(gemini, "refusal", "ok", "refuse", error: "declined");
+await Check(new GeminiProvider("http://localhost:5598"), "server down", "ok", "hello", error: "Could not reach");
 await Check(ollama, "text too long", "ok", new string('a', 20_000), error: "too long for Ollama");
 
 // Cutting out part of the screen
 var pixels = new byte[4000 * 1000 * 4];
 for (var y = 0; y < 1000; y++) for (var x = 0; x < 4000; x++) pixels[(y * 4000 + x) * 4 + 2] = (byte)(x >= 1000 && x < 1100 && y >= 500 && y < 550 ? 255 : 0);
 var screen = System.Windows.Media.Imaging.BitmapSource.Create(4000, 1000, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, pixels, 16000);
+screen.Freeze(); // used from other threads too
 var cut = Decode(ScreenshotWindow.Encode(screen, new System.Windows.Rect(0.25, 0.5, 0.025, 0.05)));
 var red = new byte[cut.PixelWidth * cut.PixelHeight * 4];
 new System.Windows.Media.Imaging.FormatConvertedBitmap(cut, System.Windows.Media.PixelFormats.Bgr32, null, 0).CopyPixels(red, cut.PixelWidth * 4, 0);
 Test("screenshot cut is exact", cut.PixelWidth == 100 && cut.PixelHeight == 50 && Enumerable.Range(0, 5000).All(i => red[i * 4 + 2] == 255));
 var whole = Decode(ScreenshotWindow.Encode(screen, new System.Windows.Rect(0, 0, 1, 1)));
 Test("large screenshot is made smaller", whole.PixelWidth == 2000 && whole.PixelHeight == 500);
+
+await CheckFilesAsync();
 
 // Timer, with a clock the test controls
 var clock = 0L;
@@ -142,7 +161,7 @@ void Test(string name, bool ok)
     Console.WriteLine($"{(ok ? "ok  " : "FAIL")} App: {name}");
 }
 
-static System.Windows.Media.Imaging.BitmapSource Decode(ImageAttachment image) =>
+static System.Windows.Media.Imaging.BitmapSource Decode(FileAttachment image) =>
     System.Windows.Media.Imaging.BitmapFrame.Create(new MemoryStream(image.Data), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
 
 // The order of JSON fields does not matter to the services, so it must not matter here.
@@ -267,6 +286,60 @@ static async Task PlayAsync()
     GC.KeepAlive(player);
 }
 
+async Task CheckFilesAsync()
+{
+    var folder = Directory.CreateTempSubdirectory("island-test-").FullName;
+    string At(string name) => Path.Combine(folder, name);
+    async Task<string> Read(string name)
+    {
+        try { var c = await FileReader.ReadAsync(At(name)); return c.File is { } f ? f.Type : c.Text!; }
+        catch (ChatException e) { return "ERROR " + e.Message; }
+    }
+    void Zip(string name, params (string Path, string Xml)[] parts)
+    {
+        using var zip = System.IO.Compression.ZipFile.Open(At(name), System.IO.Compression.ZipArchiveMode.Create);
+        foreach (var (path, xml) in parts) { using var w = new StreamWriter(zip.CreateEntry(path).Open()); w.Write(xml); }
+    }
+    static string Slide(string text) => $"<p:sld xmlns:p='p' xmlns:a='a'><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:sld>";
+    try
+    {
+        File.WriteAllText(At("a.txt"), "Selamat pagi é");
+        Test("reads UTF-8 text", await Read("a.txt") == "Selamat pagi é");
+        File.WriteAllBytes(At("old.txt"), [0x63, 0x61, 0x66, 0xE9]);
+        Test("reads old Windows text", await Read("old.txt") == "café");
+        File.WriteAllText(At("u16.csv"), "a,b", Encoding.Unicode);
+        Test("reads UTF-16 text", await Read("u16.csv") == "a,b");
+        File.WriteAllBytes(At("x.exe"), [0x4D, 0x5A, 0, 0, 1]);
+        Test("refuses programs", (await Read("x.exe")).Contains("cannot read this type"));
+        File.WriteAllText(At("empty.txt"), " ");
+        Test("empty file", (await Read("empty.txt")).Contains("No text was found"));
+        Test("missing file", (await Read("gone.pdf")).Contains("no longer there"));
+        File.WriteAllText(At("bad.pdf"), "not a pdf");
+        Test("damaged PDF", (await Read("bad.pdf")).Contains("could not be read"));
+
+        Zip("w.docx", ("word/document.xml", "<w:document xmlns:w='w'><w:p><w:pPr><w:tabs><w:tab/></w:tabs></w:pPr><w:r><w:t>Satu</w:t><w:tab/><w:t>dua</w:t></w:r></w:p><w:p><w:r><w:t>Tiga</w:t></w:r></w:p></w:document>"));
+        Test("reads Word", (await Read("w.docx")).ReplaceLineEndings("|") == "Satu\tdua|Tiga");
+        Zip("p.pptx", ("ppt/slides/slide10.xml", Slide("ten")), ("ppt/slides/slide2.xml", Slide("two")), ("ppt/slides/slide1.xml", Slide("one")));
+        Test("reads PowerPoint in order", string.Join(",", (await Read("p.pptx")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) == "one,two,ten");
+
+        var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
+        builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4).AddText("The invoice total is RM 250 for December", 14, new UglyToad.PdfPig.Core.PdfPoint(50, 700), font);
+        File.WriteAllBytes(At("t.pdf"), builder.Build());
+        Test("reads PDF text", (await Read("t.pdf")).Contains("total is RM 250 for December"));
+        var blank = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        blank.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+        File.WriteAllBytes(At("scan.pdf"), blank.Build());
+        Test("PDF without text is sent whole", await Read("scan.pdf") == FileAttachment.Pdf);
+
+        File.WriteAllBytes(At("pic.png"), ScreenshotWindow.Encode(screen, new System.Windows.Rect(0, 0, 0.1, 0.1)).Data);
+        Test("reads pictures", await Read("pic.png") == "image/png");
+        using (File.Open(At("a.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Test("file in use", (await Read("a.txt")).Contains("Another program"));
+    }
+    finally { Directory.Delete(folder, recursive: true); }
+}
+
 void Report(IChatProvider p, string name, bool ok, string? detail = null)
 {
     if (!ok) failed++;
@@ -278,6 +351,7 @@ void Handle(HttpListenerContext c)
     try
     {
         var path = c.Request.Url!.AbsolutePath;
+        if (path.StartsWith("/gemini/")) { Gemini(c, path); return; }
         if (path.StartsWith("/api/")) { Ollama(c, path); return; }
         var isClaude = c.Request.Headers["anthropic-version"] is not null;
         var key = c.Request.Headers["Authorization"]!["Bearer ".Length..];
@@ -334,6 +408,35 @@ void Handle(HttpListenerContext c)
     }
     catch (Exception e) when (e is HttpListenerException or IOException or ObjectDisposedException) { /* the client went away */ }
     catch (Exception e) { Console.WriteLine($"Fake server error: {e}"); c.Response.Abort(); }
+}
+
+void Gemini(HttpListenerContext c, string path)
+{
+    switch (c.Request.Headers["x-goog-api-key"])
+    {
+        case "bad": Json(c, 400, """{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"""); return;
+        case "limit": Json(c, 429, """{"error":{"code":429,"message":"quota","status":"RESOURCE_EXHAUSTED"}}"""); return;
+    }
+    if (path.EndsWith("/models"))
+    {
+        Json(c, 200, """{"models":[{"name":"models/gemini-helium","supportedGenerationMethods":["generateContent"]},{"name":"models/gemini-live-1","supportedGenerationMethods":["generateContent"]},{"name":"models/embedding-1","supportedGenerationMethods":["embedContent"]}]}""");
+        return;
+    }
+    var body = lastBody = new StreamReader(c.Request.InputStream).ReadToEnd();
+    using var doc = JsonDocument.Parse(body);
+    var message = doc.RootElement.GetProperty("contents").EnumerateArray().Last().GetProperty("parts").EnumerateArray().Last().GetProperty("text").GetString();
+    c.Response.ContentType = "text/event-stream";
+    c.Response.SendChunked = true;
+    void Send(object data) { c.Response.OutputStream.Write(Encoding.UTF8.GetBytes($"data: {JsonSerializer.Serialize(data)}\r\n\r\n")); c.Response.OutputStream.Flush(); }
+    if (message == "refuse") Send(new { promptFeedback = new { blockReason = "SAFETY" } });
+    else
+    {
+        Send(new { candidates = new[] { new { content = new { parts = new[] { new { text = "hidden thinking", thought = true } } } } } });
+        string[] words = message == "slow" ? Enumerable.Range(1, 60).Select(i => $"word{i} ").ToArray() : ["Hello ", "from ", "the ", "fake ", "server."];
+        foreach (var w in words) { Send(new { candidates = new[] { new { content = new { parts = new[] { new { text = w } } } } } }); Thread.Sleep(args.Contains("serve") || message == "slow" ? 120 : 5); }
+        if (message != "drop") Send(new { candidates = new[] { new { finishReason = message == "cut" ? "MAX_TOKENS" : "STOP" } } });
+    }
+    c.Response.Close();
 }
 
 void Ollama(HttpListenerContext c, string path)
