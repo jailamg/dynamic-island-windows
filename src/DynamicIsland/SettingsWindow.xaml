@@ -8,7 +8,7 @@
         <TextBlock Text="Shortcut to open the island" FontWeight="SemiBold" Margin="0,2,0,5"/>
         <ComboBox x:Name="HotkeyBox" Width="190" HorizontalAlignment="Left" Padding="8,5" AutomationProperties.Name="Shortcut"/>
         <TextBlock Foreground="#5F5F64" FontSize="12" TextWrapping="Wrap" Margin="0,16,0,0"
-                   Text="API keys are encrypted on this PC for your Windows account. Each service charges your API account for what you use."/>
+                   Text="API keys are encrypted on this PC for your Windows account. Claude and ChatGPT charge your API account for what you use. Ollama runs on this PC and is free."/>
         <TextBlock x:Name="ErrorText" Foreground="#B3261E" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="Cancel" IsCancel="True" Padding="16,6" Margin="0,0,8,0" Click="Cancel_Click"/>

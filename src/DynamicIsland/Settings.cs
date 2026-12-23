@@ -42,6 +42,8 @@ public sealed class Settings
     public string ModelFor(Ai.IChatProvider p) =>
         Models.TryGetValue(p.Id, out var m) && m.Length > 0 ? m : p.DefaultModel;
 
+    public bool IsReady(Ai.IChatProvider p) => !p.NeedsKey || KeyFor(p.Id) is not null;
+
     public string? KeyFor(string provider)
     {
         if (!EncryptedKeys.TryGetValue(provider, out var stored)) return null;

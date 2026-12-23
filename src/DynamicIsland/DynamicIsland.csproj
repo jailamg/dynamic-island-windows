@@ -11,7 +11,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>DynamicIsland</AssemblyName>
     <Product>Dynamic Island</Product>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
 
     <!-- Publish as ONE exe that runs without installing .NET -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

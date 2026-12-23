@@ -32,12 +32,12 @@ public partial class SettingsWindow : Window
 
         var key = new PasswordBox { Padding = new Thickness(6, 5, 6, 5) };
         System.Windows.Automation.AutomationProperties.SetName(key, $"{p.Name} API key");
-        ProviderList.Children.Add(Label(hasKey ? "API key (saved; leave empty to keep it)" : "API key"));
-        ProviderList.Children.Add(key);
+        if (p.NeedsKey) ProviderList.Children.Add(Label(hasKey ? "API key (saved; leave empty to keep it)" : "API key"));
+        if (p.NeedsKey) ProviderList.Children.Add(key);
         var remove = new CheckBox { Content = "Remove the saved key", Margin = new Thickness(0, 6, 0, 0), Visibility = hasKey ? Visibility.Visible : Visibility.Collapsed };
         ProviderList.Children.Add(remove);
 
-        ProviderList.Children.Add(Label("Model"));
+        ProviderList.Children.Add(Label(p.DefaultModel.Length > 0 ? "Model" : "Model (leave empty to pick one automatically)"));
         var model = new ComboBox { IsEditable = true, Text = _settings.ModelFor(p), Padding = new Thickness(6, 5, 6, 5) };
         System.Windows.Automation.AutomationProperties.SetName(model, $"{p.Name} model");
         var load = new Button { Content = "Load models", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(8, 0, 0, 0) };
@@ -51,17 +51,17 @@ public partial class SettingsWindow : Window
 
         load.Click += async (_, _) =>
         {
-            var useKey = key.Password.Trim() is { Length: > 0 } typed ? typed : _settings.KeyFor(p.Id);
+            var useKey = !p.NeedsKey ? "" : key.Password.Trim() is { Length: > 0 } typed ? typed : _settings.KeyFor(p.Id);
             if (useKey is null) { status.Text = "Enter the API key first."; return; }
             load.IsEnabled = false;
-            status.Text = "Checking the key…";
+            status.Text = p.NeedsKey ? "Checking the key…" : "Looking for models…";
             try
             {
                 var models = await p.ListModelsAsync(useKey, _closing.Token);
                 var current = model.Text;
                 model.ItemsSource = models;
                 model.Text = current;
-                status.Text = $"The key works. {models.Count} models to choose from.";
+                status.Text = (p.NeedsKey ? "The key works. " : $"{p.Name} is running. ") + $"{models.Count} models to choose from.";
             }
             catch (OperationCanceledException) { }
             catch (ChatException e) { status.Text = e.Message; }

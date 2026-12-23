@@ -8,7 +8,9 @@ public interface IChatProvider
 {
     string Id { get; }
     string Name { get; }
+    /// <summary>Empty when the provider picks a model by itself.</summary>
     string DefaultModel { get; }
+    bool NeedsKey => true;
 
     /// <summary>Streams a reply, calling <paramref name="onText"/> for each piece. Throws <see cref="ChatException"/> on failure.</summary>
     Task StreamAsync(string apiKey, string model, IReadOnlyList<ChatTurn> history, Action<string> onText, CancellationToken ct);
@@ -39,12 +41,13 @@ public static class Providers
 
     private static IChatProvider[] Create()
     {
-        string? claudeUrl = null, openAiUrl = null;
+        string? claudeUrl = null, openAiUrl = null, ollamaUrl = null;
 #if DEBUG
         // Lets a debug build talk to tests/FakeAi. Not in the released exe.
         claudeUrl = Environment.GetEnvironmentVariable("ISLAND_CLAUDE_URL");
         openAiUrl = Environment.GetEnvironmentVariable("ISLAND_OPENAI_URL");
+        ollamaUrl = Environment.GetEnvironmentVariable("ISLAND_OLLAMA_URL");
 #endif
-        return [new ClaudeProvider(claudeUrl), new OpenAiProvider(openAiUrl)];
+        return [new ClaudeProvider(claudeUrl), new OpenAiProvider(openAiUrl), new OllamaProvider(ollamaUrl)];
     }
 }

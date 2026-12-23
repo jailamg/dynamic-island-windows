@@ -64,7 +64,7 @@ public partial class IslandWindow : Window
         HwndSource.FromHwnd(hwnd).AddHook(OnMessage);
         if (!RegisterHotkey(_settings.Hotkey))
             Notify($"{_settings.Hotkey} is in use", Failed);
-        else if (Providers.All.All(p => _settings.KeyFor(p.Id) is null))
+        else if (!_settings.IsReady(_provider))
             Notify("Click to set up AI", Working);
     }
 
@@ -178,8 +178,8 @@ public partial class IslandWindow : Window
 
     private void ShowProvider()
     {
-        ModelName.Text = _settings.ModelFor(_provider);
-        Hint.Text = _settings.KeyFor(_provider.Id) is null
+        ModelName.Text = _settings.ModelFor(_provider) is { Length: > 0 } model ? model : "automatic model";
+        Hint.Text = !_settings.IsReady(_provider)
             ? $"Add your {_provider.Name} API key in Settings first"
             : $"Ask {_provider.Name} anything";
     }
@@ -188,7 +188,8 @@ public partial class IslandWindow : Window
     {
         var text = Input.Text.Trim();
         if (text.Length == 0 || _reply is not null) return;
-        if (_settings.KeyFor(_provider.Id) is not { } key) { OpenSettings(); return; }
+        if (!_settings.IsReady(_provider)) { OpenSettings(); return; }
+        var key = _settings.KeyFor(_provider.Id) ?? "";
 
         var provider = _provider;
         var question = new ChatTurn(true, text);
