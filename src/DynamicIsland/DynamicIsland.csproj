@@ -15,7 +15,7 @@
     <Product>Dynamic Island</Product>
     <!-- Shown in Settings, General and in the properties of the exe -->
     <Company>jailamg</Company>
-    <Copyright>Copyright (c) 2026 jailamg</Copyright>
+    <Copyright>Copyright (C) 2026 jailamg. GNU GPL version 3.</Copyright>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Suggests a Windows Forms setting; this is a WPF app, which reads the manifest -->
     <NoWarn>$(NoWarn);WFAC010;WFO0003</NoWarn>

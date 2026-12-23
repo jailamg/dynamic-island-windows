@@ -76,6 +76,15 @@ To try the app without keys, run `dotnet run --project tests/FakeAi -- serve`, s
 - `dotnet run --project tests/FakeAi -- attack` tries these attacks with made-up keys. Run it after every change to connections, calendar or files.
 - After changing a package, run `dotnet restore` and commit `packages.lock.json`; `publish.ps1` refuses packages that differ from it.
 
-## Licences of others
+## Licence
 
-The exe contains the .NET runtime and the packages listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Copyright (C) 2026 jailamg
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation, version 3. It comes without any warranty. See [LICENSE](LICENSE).
+
+Additional permission under GNU GPL version 3 section 7: you may combine this program with the Microsoft .NET runtime and the
+Microsoft libraries that are distributed with it (such as WPF, Windows Forms, the Visual C++ runtime and the DirectX shader compiler), and convey the
+resulting work, even where parts of them are not covered by a licence that is compatible with the GNU GPL.
+
+The exe also contains the work of others, listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
