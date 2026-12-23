@@ -9,7 +9,7 @@ using DynamicIsland.Ai;
 
 namespace DynamicIsland;
 
-public enum SettingsPage { Ai, Look, Calendar, Shortcuts }
+public enum SettingsPage { Ai, Look, Calendar, Shortcuts, General }
 
 /// <summary>Settings are stored as soon as they are changed, so there is nothing to save or cancel.</summary>
 public partial class SettingsWindow : Window
@@ -35,6 +35,7 @@ public partial class SettingsWindow : Window
         // Show the one that was asked for, or else the first that still needs a key.
         OpenCard(Providers.All.FirstOrDefault(p => p.Id == provider) ?? Providers.All.FirstOrDefault(p => !settings.IsReady(p)));
         AddLookChoices();
+        AddStartupChoices();
         ShowCalendars();
         foreach (var (text, minutes) in Reminders)
         {
@@ -303,6 +304,28 @@ public partial class SettingsWindow : Window
     }
 
     private sealed record DialogOwner(nint Handle) : System.Windows.Forms.IWin32Window;
+
+    // ---- General ----
+
+    private void AddStartupChoices()
+    {
+        var now = Startup.IsOn;
+        foreach (var on in new[] { true, false })
+        {
+            var choice = new RadioButton { Content = on ? "On" : "Off", Style = (Style)FindResource("Choice"), IsChecked = on == now };
+            AutomationProperties.SetName(choice, $"Start with Windows: {(on ? "On" : "Off")}");
+            choice.Checked += (_, _) =>
+            {
+                try
+                {
+                    Startup.Set(on);
+                    StartupStatus.Text = on ? "The island opens by itself after you sign in." : "";
+                }
+                catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { StartupStatus.Text = "Windows did not allow this change."; }
+            };
+            StartupChoices.Children.Add(choice);
+        }
+    }
 
     // ---- Calendar ----
 

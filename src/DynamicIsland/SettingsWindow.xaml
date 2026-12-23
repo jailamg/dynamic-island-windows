@@ -60,6 +60,7 @@
                     <RadioButton Style="{StaticResource NavItem}" Height="38" FontSize="13.5" Tag="&#xE790;" Content="Look" Checked="Page_Checked"/>
                     <RadioButton Style="{StaticResource NavItem}" Height="38" FontSize="13.5" Tag="&#xE787;" Content="Calendar" Checked="Page_Checked"/>
                     <RadioButton Style="{StaticResource NavItem}" Height="38" FontSize="13.5" Tag="&#xE765;" Content="Shortcuts" Checked="Page_Checked"/>
+                    <RadioButton Style="{StaticResource NavItem}" Height="38" FontSize="13.5" Tag="&#xE713;" Content="General" Checked="Page_Checked"/>
                 </StackPanel>
             </Grid>
         </DockPanel>
@@ -147,6 +148,20 @@
                         <StackPanel>
                             <TextBlock Text="While the island is open" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
                             <TextBlock Foreground="{StaticResource Muted}" LineHeight="22" Text="Ctrl+Tab   next view&#x0a;Ctrl+N   new chat&#x0a;Esc   close"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
+                <StackPanel Margin="24,20,24,20">
+                    <TextBlock Text="General" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="How the app runs on this PC." Style="{StaticResource PageHelp}"/>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Start with Windows" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <WrapPanel x:Name="StartupChoices"/>
+                            <TextBlock x:Name="StartupStatus" Foreground="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

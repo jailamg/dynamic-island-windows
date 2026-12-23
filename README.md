@@ -18,6 +18,7 @@ a running timer and your next event. Point at it for a quick look, or click it t
   and answer at the same time. Each goes on from its own answers. Choose **Off** for one answer again.
 - **Look:** in Settings, choose a colour (or your own), a shape (Pill, Notch or Block) and a finish (Solid, Gradient or See-through).
   The bar changes as you choose, and text and icons adapt so they stay easy to read.
+- **Start with Windows:** turn it on in Settings, General. It is off until you do.
 - **Selected text:** select text in any app and press **Ctrl+Alt+S**, then choose Summarize, Translate, Fix writing or Explain, or type a question.
   The island asks the app to copy (Ctrl+Insert) and then puts your clipboard back; Windows clipboard history, if on, may keep the text.
 - **Screenshot:** press **Ctrl+Alt+A** or the camera button and drag around part of the screen. The picture is sent only when you press Send or an action.
@@ -39,7 +40,7 @@ If a Claude safety check declines a message, Anthropic may answer it with anothe
 
 ## Develop
 
-C# / WPF, .NET 8. To add an AI service, implement `IChatProvider` in `src/DynamicIsland/Ai` and add it to `Providers`.
+C# / WPF, .NET 10. To add an AI service, implement `IChatProvider` in `src/DynamicIsland/Ai` and add it to `Providers`.
 
 ```powershell
 dotnet run --project tests/FakeAi             # checks the AI connections against a local fake server
