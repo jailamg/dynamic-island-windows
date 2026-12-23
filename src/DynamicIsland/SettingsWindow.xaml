@@ -14,6 +14,23 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
         <StackPanel Margin="0,0,22,0">
         <StackPanel x:Name="ProviderList"/>
+        <TextBlock Text="Calendar" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,2"/>
+        <TextBlock Foreground="#5F5F64" FontSize="12" TextWrapping="Wrap">
+            Shows your events and reminds you. The app can only read the calendar. It works with the private iCal link of Google, Outlook or iCloud. In Google Calendar: Settings, your calendar, "Secret address in iCal format".
+            <Hyperlink Click="GoogleCalendar_Click">Open Google Calendar settings</Hyperlink>
+        </TextBlock>
+        <StackPanel x:Name="CalendarList" Margin="0,4,0,0"/>
+        <TextBlock Text="Private calendar link" Margin="0,6,0,4"/>
+        <DockPanel>
+            <Button x:Name="CalendarAdd" DockPanel.Dock="Right" Content="Add calendar" Padding="12,5" Margin="8,0,0,0" Click="CalendarAdd_Click"/>
+            <PasswordBox x:Name="CalendarBox" Padding="6,5" AutomationProperties.Name="Private calendar link"/>
+        </DockPanel>
+        <TextBlock x:Name="CalendarStatus" Foreground="#5F5F64" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,4"/>
+        <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
+            <TextBlock Text="Remind me before an event" VerticalAlignment="Center"/>
+            <ComboBox x:Name="RemindBox" Grid.Column="1" Padding="8,5" AutomationProperties.Name="Remind me before an event"/>
+        </Grid>
         <TextBlock Text="Shortcuts" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
@@ -26,7 +43,7 @@
             <ComboBox x:Name="ScreenshotBox" Grid.Row="2" Grid.Column="1" Padding="8,5" AutomationProperties.Name="Shortcut to ask about the screen"/>
         </Grid>
         <TextBlock Foreground="#5F5F64" FontSize="12" TextWrapping="Wrap" Margin="0,16,0,0"
-                   Text="API keys are encrypted on this PC for your Windows account."/>
+                   Text="API keys and calendar links are encrypted on this PC for your Windows account."/>
         </StackPanel>
         </ScrollViewer>
     </DockPanel>

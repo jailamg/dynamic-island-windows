@@ -4,6 +4,8 @@ using System.Text.Json;
 
 namespace DynamicIsland;
 
+public sealed record CalendarLink(string Name, string EncryptedLink);
+
 /// <summary>User settings in %APPDATA%\DynamicIsland. API keys are encrypted for this Windows user (DPAPI).</summary>
 public sealed class Settings
 {
@@ -13,6 +15,10 @@ public sealed class Settings
     public string ScreenshotHotkey { get; set; } = "Ctrl+Alt+A";
     public Dictionary<string, string> Models { get; set; } = [];
     public Dictionary<string, string> EncryptedKeys { get; set; } = [];
+    /// <summary>Anyone with a private calendar link can read the calendar, so links are encrypted like keys.</summary>
+    public List<CalendarLink> Calendars { get; set; } = [];
+    /// <summary>Minutes before an event; 0 is off.</summary>
+    public int RemindBefore { get; set; } = 10;
 
     private static string Folder
     {
@@ -48,7 +54,16 @@ public sealed class Settings
 
     public string? KeyFor(string provider)
     {
-        if (!EncryptedKeys.TryGetValue(provider, out var stored)) return null;
+        return EncryptedKeys.TryGetValue(provider, out var stored) ? Decrypt(stored) : null;
+    }
+
+    public IReadOnlyList<string> CalendarLinks() => Calendars.Select(c => Decrypt(c.EncryptedLink)).OfType<string>().ToList();
+
+    public static string Encrypt(string text) =>
+        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(text), null, DataProtectionScope.CurrentUser));
+
+    public static string? Decrypt(string stored)
+    {
         try
         {
             return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stored), null, DataProtectionScope.CurrentUser));
@@ -59,7 +74,6 @@ public sealed class Settings
     public void SetKey(string provider, string? key)
     {
         if (string.IsNullOrWhiteSpace(key)) EncryptedKeys.Remove(provider);
-        else EncryptedKeys[provider] = Convert.ToBase64String(
-            ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Trim()), null, DataProtectionScope.CurrentUser));
+        else EncryptedKeys[provider] = Encrypt(key.Trim());
     }
 }

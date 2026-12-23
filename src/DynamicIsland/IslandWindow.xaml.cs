@@ -12,7 +12,7 @@ namespace DynamicIsland;
 public partial class IslandWindow : Window
 {
     private const int OpenKey = 1, SelectionKey = 2, ScreenshotKey = 3;
-    private const double OpenWidth = 600, EmptyHeight = 150, ChatHeight = 520, MediaHeight = 54, AttachHeight = 88, ShelfHeight = 42;
+    private const double OpenWidth = 600, EmptyHeight = 150, ChatHeight = 520, MediaHeight = 54, AttachHeight = 88, ShelfHeight = 42, CalendarHeight = 42, AgendaHeight = 154;
 
     private static readonly Brush Working = Frozen("#FF9F0A"), Ready = Frozen("#30D158"), Failed = Frozen("#FF453A");
     private static readonly Brush UserBubble = Frozen("#0A5CC2");
@@ -22,6 +22,10 @@ public partial class IslandWindow : Window
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly CountdownTimer _timer = new();
     private readonly MediaControl _media;
+    private readonly CalendarFeed _calendar = new();
+    private long _calendarRead;
+    private DateTime _calendarShown;
+    private (CalendarEntry Entry, bool Started)? _reminding;
     private readonly System.Media.SoundPlayer _alarm = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Alarm01.wav"));
     private long _alarmStops;
@@ -56,6 +60,9 @@ public partial class IslandWindow : Window
         _media = new MediaControl(Dispatcher);
         _media.Changed += ShowMedia;
         _ = _media.StartAsync();
+
+        _calendar.Changed += ShowCalendar;
+        RefreshCalendar();
 
         _clock.Tick += (_, _) => Tick();
         _clock.Start();
@@ -131,6 +138,7 @@ public partial class IslandWindow : Window
             StartAlarm();
             ShowTimer();
         }
+        TickCalendar();
         if (_alarmStops != 0 && Environment.TickCount64 > _alarmStops) StopAlarm();
         if (_timer.State == TimerState.Running) TimerText.Text = _timer.Text;
         if (!_open) ShowPill();
@@ -143,6 +151,10 @@ public partial class IslandWindow : Window
         if (_settingsWindow is not null) { _settingsWindow.Activate(); return; }
         _open = true;
         _notice = null;
+        if (_calendar.Soon(DateTime.Now, _settings.RemindBefore) is { } soon) _calendar.MarkSeen(soon, DateTime.Now);
+        _reminding = null;
+        ShowCalendar();
+        if (Environment.TickCount64 - _calendarRead > 120_000) RefreshCalendar();
         StopAlarm();
         Island.Visibility = Visibility.Visible;
         Pill.Visibility = Visibility.Collapsed;
@@ -176,10 +188,11 @@ public partial class IslandWindow : Window
 
     private void ShowPill()
     {
-        // Most urgent first: timer done, AI news, song, clock. A running timer is shown next to any of them.
+        // Most urgent first: timer done, calendar, AI news, song, clock. A running timer is shown next to any of them.
         (PillText.Text, Dot.Fill) =
             _dropHint ? ("Drop to keep here", Ready)
             : _timer.State == TimerState.Finished ? ("Time's up", Working)
+            : _reminding is { } soon ? (CalendarFeed.Reminder(soon.Entry, DateTime.Now), Working)
             : _notice is { } notice ? notice
             : _media.Current is { Playing: true } song ? (song.Artist.Length > 0 ? $"{song.Title} · {song.Artist}" : song.Title, Ready)
             : (DateTime.Now.ToString("HH:mm"), (Brush)FindResource("Muted"));
@@ -211,8 +224,10 @@ public partial class IslandWindow : Window
         var draft = Math.Max(0, Math.Min(Input.ActualHeight, 110) - 22);
         var media = MediaRow.Visibility == Visibility.Visible ? MediaHeight : 0;
         var shelf = ShelfRow.Visibility == Visibility.Visible ? ShelfHeight : 0;
+        var calendar = CalendarRow.Visibility != Visibility.Visible ? 0 : CalendarHeight + (AgendaScroll.Visibility == Visibility.Visible ? AgendaHeight : 0);
         var attached = AttachRow.Visibility == Visibility.Visible ? AttachHeight : 0;
-        Resize(OpenWidth, media + shelf + (Messages.Children.Count == 0 ? EmptyHeight + attached + draft : ChatHeight), 28, 420);
+        var height = media + shelf + calendar + (Messages.Children.Count == 0 ? EmptyHeight + attached + draft : ChatHeight);
+        Resize(OpenWidth, Math.Min(height, SystemParameters.WorkArea.Height - 12), 28, 420); // a small screen shows less of the chat
     }
 
     private void Resize(double width, double height, double radius, int ms)
@@ -226,7 +241,21 @@ public partial class IslandWindow : Window
 
     // ---- Selected text and screenshots ----
 
-    private sealed record Attachment(string? Text, FileAttachment? File, string? Name = null);
+    private sealed record Attachment(string? Text, FileAttachment? File, string? Name = null, (string Label, string Prompt)[]? OwnActions = null)
+    {
+        public (string Label, string Prompt)[] Actions => OwnActions ?? (File is null ? TextActions : ImageActions);
+        /// <summary>What Send does when nothing is typed.</summary>
+        public (string Label, string Prompt) Default => OwnActions is null && File is null ? TextActions[^1] : Actions[0];
+    }
+
+    private const string SameLanguage = "Answer in the language most of the event titles are in.";
+
+    private static readonly (string Label, string Prompt)[] CalendarActions =
+    [
+        ("Today", "What do I have today? Mention the time and place of each event, and any that overlap. If there is nothing left today, say so and mention the next event. " + SameLanguage),
+        ("This week", "Give me a short overview of my next 7 days, day by day. Point out busy days and events that overlap. " + SameLanguage),
+        ("Free time", "When am I free in the next 5 days between 09:00 and 18:00? List the free times for each day. " + SameLanguage),
+    ];
 
     private static readonly (string Label, string Prompt)[] TextActions =
     [
@@ -306,7 +335,7 @@ public partial class IslandWindow : Window
                 AttachTitle.Text = $"{attachment.Name ?? "Selected text"} · {attachment.Text!.Length:N0} characters";
                 AttachDetail.Text = Short(attachment.Text, 200);
             }
-            foreach (var (label, prompt) in attachment.File is null ? TextActions : ImageActions)
+            foreach (var (label, prompt) in attachment.Actions)
             {
                 var button = new Button { Content = label, Style = (Style)FindResource("FlatButton"), Background = (Brush)FindResource("Raised"), Margin = new Thickness(0, 0, 6, 0) };
                 button.Click += async (_, _) => await SendAsync(label, prompt);
@@ -342,6 +371,85 @@ public partial class IslandWindow : Window
     }
 
     private async void Screenshot_Click(object sender, RoutedEventArgs e) => await AskAboutScreenAsync();
+
+    // ---- Calendar ----
+
+    private void RefreshCalendar()
+    {
+        _calendarRead = Environment.TickCount64;
+        _ = _calendar.RefreshAsync(_settings.CalendarLinks());
+    }
+
+    private void TickCalendar()
+    {
+        var now = DateTime.Now;
+        if (_settings.Calendars.Count > 0 && Environment.TickCount64 - _calendarRead > 600_000) RefreshCalendar();
+        if (_open)
+        {
+            if (now.Minute != _calendarShown.Minute) ShowCalendar();
+            return;
+        }
+        var soon = _calendar.Soon(now, _settings.RemindBefore);
+        var next = soon is null ? ((CalendarEntry, bool)?)null : (soon, now >= soon.Start);
+        if (next == _reminding) return;
+        _reminding = next;
+        if (next is not null) System.Media.SystemSounds.Asterisk.Play();
+    }
+
+    private void ShowCalendar()
+    {
+        var now = _calendarShown = DateTime.Now;
+        var visible = _settings.Calendars.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var resize = CalendarRow.Visibility != visible;
+        CalendarRow.Visibility = visible;
+        var coming = _calendar.Upcoming(now).ToList();
+        var next = coming.FirstOrDefault();
+        CalendarNext.Text = next is not null ? $"{CalendarFeed.When(next, now)} · {next.Title}{(next.Place.Length > 0 ? $" · {next.Place}" : "")}"
+            : !_calendar.Loaded ? "Reading your calendar…"
+            : _calendar.Problem ?? $"Nothing in the next {CalendarFeed.Days} days";
+        CalendarNext.ToolTip = CalendarNext.Text;
+        CalendarJoin.Tag = next?.JoinUrl;
+        CalendarJoin.Visibility = next?.JoinUrl is null ? Visibility.Collapsed : Visibility.Visible;
+        CalendarAsk.IsEnabled = coming.Count > 0;
+
+        Agenda.Children.Clear();
+        if (_calendar.Problem is { } problem) AgendaLine(problem, "Muted", 0);
+        DateTime day = default;
+        foreach (var e in coming)
+        {
+            var date = e.Start < now.Date ? now.Date : e.Start.Date;
+            if (date != day) AgendaLine(CalendarFeed.Day(day = date, now), "Muted", Agenda.Children.Count == 0 ? 0 : 6);
+            var until = e.End.Date > e.Start.Date ? "" : $" – {e.End:HH\\:mm}";
+            AgendaLine($"{(e.AllDay ? "All day" : $"{e.Start:HH\\:mm}{until}")}   {e.Title}{(e.Place.Length > 0 ? $" · {e.Place}" : "")}", "Text", 2);
+        }
+        if (_open && resize) ResizeOpen();
+    }
+
+    private void AgendaLine(string text, string color, double above) => Agenda.Children.Add(new TextBlock
+    {
+        Text = text, Foreground = (Brush)FindResource(color), FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, above, 0, 0), ToolTip = text,
+    });
+
+    private void CalendarMore_Click(object sender, RoutedEventArgs e)
+    {
+        var show = AgendaScroll.Visibility != Visibility.Visible;
+        AgendaScroll.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        CalendarMore.Content = show ? "Hide agenda" : "Agenda";
+        ResizeOpen();
+    }
+
+    private void CalendarJoin_Click(object sender, RoutedEventArgs e)
+    {
+        if (CalendarJoin.Tag is not string link) return;
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true });
+        Collapse();
+    }
+
+    private void CalendarAsk_Click(object sender, RoutedEventArgs e)
+    {
+        Attach(new Attachment(_calendar.ForAi(DateTime.Now), null, "Calendar", CalendarActions));
+        Input.Focus();
+    }
 
     // ---- File shelf ----
 
@@ -607,7 +715,7 @@ public partial class IslandWindow : Window
         var typed = Input.Text.Trim();
         var attachment = _attachment;
         if (_reply is not null || (typed.Length == 0 && attachment is null)) return;
-        if (typed.Length == 0 && label is null) (label, prompt) = attachment!.File is null ? TextActions[^1] : ImageActions[0];
+        if (typed.Length == 0 && label is null) (label, prompt) = attachment!.Default;
         if (!_settings.IsReady(_provider)) { OpenSettings(); return; }
         var key = _settings.KeyFor(_provider.Id) ?? "";
 
@@ -730,6 +838,8 @@ public partial class IslandWindow : Window
             _settingsWindow = null;
             if (!saved) return;
             ShowProvider();
+            RefreshCalendar();
+            ShowCalendar();
             if (RegisterHotkeys() is { } taken) { Notify($"{taken} is in use", Failed); return; }
             Expand();
         };
