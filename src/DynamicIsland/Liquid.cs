@@ -38,16 +38,13 @@ public sealed class Liquid : Decorator
 
     public Brush? Stroke { get => (Brush?)GetValue(StrokeProperty); set => SetValue(StrokeProperty, value); }
 
-#if DEBUG
-    private static readonly string? FrameLog = Environment.GetEnvironmentVariable("ISLAND_FRAMES"); // a file for the time between frames
-    private readonly List<double>? Gaps = FrameLog is null ? null : [];
-#endif
 
     /// <summary>Flows to a new size.</summary>
     public void Flow(Size size, double radius, double bounce, double stiffness = 240)
     {
         (_width.Target, _foot.Target, _height.Target, _radius.Target) = (size.Width, size.Width, size.Height, radius);
         (_bounce, _stiffness) = (bounce, stiffness);
+        InvalidateMeasure();
         Move();
     }
 
@@ -109,27 +106,16 @@ public sealed class Liquid : Decorator
         var now = ((RenderingEventArgs)e).RenderingTime;
         if (now == _last) return; // raised twice for the same frame
         var passed = _last == TimeSpan.Zero ? 1 / 60.0 : Math.Min((now - _last).TotalSeconds, 0.05);
-#if DEBUG
-        if (_last != TimeSpan.Zero) Gaps?.Add((now - _last).TotalMilliseconds);
-#endif
         _last = now;
         Advance(passed);
         if (IsAtRest)
         {
             CompositionTarget.Rendering -= OnFrame;
             _moving = false;
-#if DEBUG
-            if (Gaps?.Count > 0)
-            {
-                Gaps.Sort();
-                System.IO.File.AppendAllText(FrameLog!, FormattableString.Invariant($"{Gaps.Count} frames, middle {Gaps[Gaps.Count / 2]:0.0} ms, 95% under {Gaps[Gaps.Count * 95 / 100]:0.0} ms, longest {Gaps[^1]:0.0} ms\n"));
-                Gaps.Clear();
-            }
-#endif
             Settle();
             return;
         }
-        InvalidateMeasure();
+        Uncover();
         InvalidateVisual();
     }
 
@@ -158,21 +144,37 @@ public sealed class Liquid : Decorator
     public bool IsAtRest => !_swelling && _width.Resting && _foot.Resting && _height.Resting && _radius.Resting && _sag.Resting;
     public Size Current => new(Math.Max(1, _width.Value), Math.Max(1, _height.Value));
 
+    /// <summary>Stays in the middle of the shape, and at its lower edge, while the shape moves.</summary>
+    public UIElement? Middle { get; set; }
+    public UIElement? Foot { get; set; }
+    private readonly TranslateTransform _middleMove = new(), _footMove = new();
+
+    // The content is laid out once, for the size the shape is going to. While it moves, the water only uncovers it:
+    // laying out text and buttons again for every picture made the first moments of the fall stutter.
+    private Size Goal => new(2 * Math.Ceiling(Math.Max(1, _width.Target) / 2), Math.Ceiling(Math.Max(1, _height.Target)));
+
     protected override Size MeasureOverride(Size available)
     {
-        Child?.Measure(Current);
+        Child?.Measure(Goal);
         return new Size(double.IsInfinity(available.Width) ? _width.Target : available.Width, double.IsInfinity(available.Height) ? _height.Target : available.Height);
     }
 
     protected override Size ArrangeOverride(Size size)
     {
-        if (Child is null) return size;
-        // An even width keeps the middle on the same pixel, so the text does not tremble while the shape moves.
-        var width = 2 * Math.Ceiling(Current.Width / 2);
-        var box = new Rect(Math.Round(size.Width / 2) - width / 2, 0, width, Math.Ceiling(Current.Height));
-        Child.Arrange(box);
-        Child.Clip = _moving ? Outline(size.Width / 2 - box.X) : null;
+        Child?.Arrange(new Rect(new Point(Math.Round(size.Width / 2) - Goal.Width / 2, 0), Goal));
+        Uncover();
         return size;
+    }
+
+    /// <summary>Shows the part of the content that is inside the shape now.</summary>
+    private void Uncover()
+    {
+        if (Child is null) return;
+        Child.Clip = _moving ? Outline(Goal.Width / 2) : null;
+        var behind = _moving ? _height.Value - _height.Target : 0;
+        (_middleMove.Y, _footMove.Y) = (behind / 2, behind);
+        if (Middle is not null && Middle.RenderTransform != _middleMove) Middle.RenderTransform = _middleMove;
+        if (Foot is not null && Foot.RenderTransform != _footMove) Foot.RenderTransform = _footMove;
     }
 
     protected override void OnRender(DrawingContext context)

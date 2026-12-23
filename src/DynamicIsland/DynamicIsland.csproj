@@ -16,7 +16,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Suggests a Windows Forms setting; this is a WPF app, which reads the manifest -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
-    <Version>0.6.1</Version>
+    <Version>0.6.2</Version>
 
     <!-- Publish as ONE exe that runs without installing .NET -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -24,6 +24,8 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- Already compiled for the processor, so the first time something moves is as smooth as the next -->
+    <PublishReadyToRun>true</PublishReadyToRun>
     <DebugType>none</DebugType>
   </PropertyGroup>
 

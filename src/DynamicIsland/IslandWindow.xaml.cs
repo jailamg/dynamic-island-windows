@@ -37,6 +37,8 @@ public partial class IslandWindow : Window
     public IslandWindow(Settings settings)
     {
         InitializeComponent();
+        (Island.Middle, Island.Foot) = (Pill, Bottom);
+        foreach (UIElement row in PeekRows.Children) row.CacheMode = new BitmapCache { SnapsToDevicePixels = true }; // fading and moving it is then cheap
         _settings = settings;
         _provider = Providers.All.FirstOrDefault(p => p.Id == settings.Provider) ?? Providers.All[0];
         ShowProvider();
@@ -66,9 +68,25 @@ public partial class IslandWindow : Window
         PreviewTextInput += OnType;
 
         // A short wait, so the mouse can pass on its way to a browser tab.
-        Island.MouseEnter += (_, _) => { if (!_open) { ShapePill(); if (!_peeking) Island.Swell(true); Hover(240); } };
+        Island.MouseEnter += (_, _) => { if (!_open) { ShapePill(); if (!_peeking) { Island.Swell(true); PreparePeek(); } Hover(240); } };
         Island.MouseLeave += (_, _) => { if (!_open) { Island.Swell(false); ShapePill(); Hover(160); } };
         _hover.Tick += (_, _) => { _hover.Stop(); ShowPeek(Island.IsMouseOver); };
+#if DEBUG
+        // Plays the hover animation by itself, to measure it without using the mouse.
+        if (Environment.GetEnvironmentVariable("ISLAND_DEMO") is not null)
+        {
+            var demo = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1300) };
+            demo.Tick += async (_, _) =>
+            {
+                if (_peeking) { ShowPeek(false); return; }
+                Island.Swell(true);
+                PreparePeek();
+                await Task.Delay(240);
+                ShowPeek(true);
+            };
+            demo.Start();
+        }
+#endif
     }
 
     // ---- Window, hotkey ----
@@ -194,6 +212,18 @@ public partial class IslandWindow : Window
         _hover.Start();
     }
 
+    /// <summary>Gets the quick look ready, unseen, while the drop is still swelling. Then nothing is left to do when it falls.</summary>
+    private void PreparePeek() => Dispatcher.BeginInvoke(() =>
+    {
+        if (_open || _peeking) return;
+        Peek.BeginAnimation(OpacityProperty, null);
+        Peek.Opacity = 0;
+        Peek.IsHitTestVisible = false;
+        Peek.Visibility = Visibility.Visible;
+        FillPeekText();
+        Island.UpdateLayout();
+    }, DispatcherPriority.Background);
+
     private void ShowPeek(bool show)
     {
         if (_open || show == _peeking || (show && (_capturing || _dropHint || _settingsWindow is not null))) return;
@@ -222,6 +252,15 @@ public partial class IslandWindow : Window
 
     private void FillPeek()
     {
+        FillPeekText();
+        // Measured with all the room it wants: the island around it is still small.
+        Peek.Measure(new Size(PeekWidth, double.PositiveInfinity));
+        var size = new Size(PeekWidth, Math.Ceiling(Peek.DesiredSize.Height) + 2);
+        if (Math.Abs(size.Height - _shape.Height) > 1 || size.Width != _shape.Width) Shape(size, 28, 0.62, 170);
+    }
+
+    private void FillPeekText()
+    {
         var now = DateTime.Now;
         PeekTime.Text = now.ToString("HH:mm");
         PeekDate.Text = LongDate(now);
@@ -233,11 +272,6 @@ public partial class IslandWindow : Window
         (PeekEvent.Text, PeekEvent.Foreground) = _notice is { } notice ? (notice.Text, notice.Dot)
             : next is null ? ("", null) : ($"{CalendarFeed.When(next, now)} · {next.Title}", (Brush)FindResource("Red"));
         PeekEvent.Visibility = PeekEvent.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        // Measured with all the room it wants: the island around it is still small.
-        Peek.Measure(new Size(PeekWidth, double.PositiveInfinity));
-        var size = new Size(PeekWidth, Math.Ceiling(Peek.DesiredSize.Height) + 2);
-        Peek.InvalidateMeasure();
-        if (Math.Abs(size.Height - _shape.Height) > 1 || size.Width != _shape.Width) Shape(size, 28, 0.62, 170);
     }
 
     private static string LongDate(DateTime day) => day.ToString("dddd, d MMMM", System.Globalization.CultureInfo.InvariantCulture);
