@@ -96,6 +96,11 @@ foreach (var (p, wanted) in new[]
     await p.StreamAsync("ok", p.DefaultModel, [new(true, "what is this", scan)], _ => { }, default);
     Report(p, "sends a scanned PDF", SortKeys(lastBody).Contains(SortKeys(wanted)));
 }
+foreach (var (model, low) in new[] { ("gemini-helium", true), ("gemini-4-neon", true), ("gemini-2.5-flash", false), ("gemini-3.5-flash-lite", false) })
+{
+    await gemini.StreamAsync("ok", model, [new(true, "hello")], _ => { }, default);
+    Report(gemini, $"quick thinking on {model}: {low}", lastBody.Contains("\"thinkingLevel\":\"LOW\"") == low);
+}
 await Check(gemini, "refusal", "ok", "refuse", error: "declined");
 await Check(new GeminiProvider("http://localhost:5598"), "server down", "ok", "hello", error: "Could not reach");
 await Check(ollama, "text too long", "ok", new string('a', 20_000), error: "too long for Ollama");
