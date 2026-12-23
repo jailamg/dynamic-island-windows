@@ -312,7 +312,7 @@ public partial class IslandWindow : Window
     {
         if (!_open) return;
         _open = false;
-        if (_reply is not null) _notice = ($"{_provider.Name} is answering…", Working, View.Chat);
+        if (_reply is not null) _notice = ($"{Names(Asked())} answering…", Working, View.Chat);
         if (_timer.State == TimerState.Finished) { StopAlarm(); _timer.Cancel(); ShowTimer(); }
         ShowAiRow(false);
         Panel.BeginAnimation(OpacityProperty, null);

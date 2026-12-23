@@ -14,6 +14,8 @@ a running timer and your next event. Point at it for a quick look, or click it t
 - Whatever view is open, just type to ask. The button left of the question chooses which AI answers.
 - Shift+Enter makes a new line, Ctrl+Tab goes to the next view, Ctrl+N starts a new chat. Esc, or clicking elsewhere, closes the island; an answer in progress carries on.
 - You can switch between Claude, ChatGPT, Gemini and Ollama in the middle of a chat. The new one sees the conversation so far.
+- **Two answers side by side:** press the AI button and choose a second AI under "Side by side with". Both get the same question, text, picture or file,
+  and answer at the same time. Each goes on from its own answers. Choose **Off** for one answer again.
 - **Selected text:** select text in any app and press **Ctrl+Alt+S**, then choose Summarize, Translate, Fix writing or Explain, or type a question.
   The island asks the app to copy (Ctrl+Insert) and then puts your clipboard back; Windows clipboard history, if on, may keep the text.
 - **Screenshot:** press **Ctrl+Alt+A** or the camera button and drag around part of the screen. The picture is sent only when you press Send or an action.

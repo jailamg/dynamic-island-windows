@@ -10,6 +10,8 @@ public sealed record CalendarLink(string Name, string EncryptedLink);
 public sealed class Settings
 {
     public string Provider { get; set; } = "claude";
+    /// <summary>A second AI that answers beside the first, or empty.</summary>
+    public string CompareWith { get; set; } = "";
     public string Hotkey { get; set; } = Hotkeys.Default;
     public string SelectionHotkey { get; set; } = "Ctrl+Alt+S";
     public string ScreenshotHotkey { get; set; } = "Ctrl+Alt+A";
