@@ -40,8 +40,26 @@ public sealed class Settings
 
     public static Settings Load()
     {
-        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new(); }
+        try { return Parse(File.ReadAllText(FilePath)); }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
+    }
+
+    /// <summary>Parts that are missing or damaged go back to how they start, so they cannot stop the app from opening.</summary>
+    public static Settings Parse(string json)
+    {
+        var (s, start) = (JsonSerializer.Deserialize<Settings>(json) ?? new(), new Settings());
+        s.Provider ??= start.Provider;
+        s.CompareWith ??= "";
+        s.BarColour ??= start.BarColour;
+        s.BarShape ??= start.BarShape;
+        s.BarFinish ??= start.BarFinish;
+        s.Hotkey ??= start.Hotkey;
+        s.SelectionHotkey ??= start.SelectionHotkey;
+        s.ScreenshotHotkey ??= start.ScreenshotHotkey;
+        s.Models = (s.Models ?? []).Where(m => m.Value is not null).ToDictionary();
+        s.EncryptedKeys = (s.EncryptedKeys ?? []).Where(k => k.Value is not null).ToDictionary();
+        s.Calendars = (s.Calendars ?? []).Where(c => c is { Name: not null, EncryptedLink: not null }).ToList();
+        return s;
     }
 
     public void Save()

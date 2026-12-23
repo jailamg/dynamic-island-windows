@@ -8,7 +8,7 @@ namespace DynamicIsland.Ai;
 public sealed class OllamaProvider(string? baseUrl = null) : IChatProvider
 {
     // Loading a model into memory for the first message can take minutes on a slow disk.
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(5) };
+    private static readonly HttpClient Http = Web.ThisPc(TimeSpan.FromMinutes(5));
     private const int Context = 8192;
     private readonly string _base = (baseUrl ?? "http://127.0.0.1:11434").TrimEnd('/');
 

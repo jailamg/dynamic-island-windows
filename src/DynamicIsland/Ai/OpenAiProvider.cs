@@ -9,7 +9,7 @@ namespace DynamicIsland.Ai;
 /// <summary>ChatGPT models through OpenAI's Responses API.</summary>
 public sealed partial class OpenAiProvider(string? baseUrl = null) : IChatProvider
 {
-    private static readonly HttpClient Http = new();
+    private static readonly HttpClient Http = Web.Internet();
     private readonly string _base = (baseUrl ?? "https://api.openai.com/v1").TrimEnd('/');
 
     public string Id => "openai";

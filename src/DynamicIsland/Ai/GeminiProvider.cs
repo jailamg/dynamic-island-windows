@@ -8,7 +8,7 @@ namespace DynamicIsland.Ai;
 /// <summary>Google's Gemini models. Some of them can be used free of charge.</summary>
 public sealed partial class GeminiProvider(string? baseUrl = null) : IChatProvider
 {
-    private static readonly HttpClient Http = new();
+    private static readonly HttpClient Http = Web.Internet();
     private readonly string _base = (baseUrl ?? "https://generativelanguage.googleapis.com/v1beta").TrimEnd('/');
 
     public string Id => "gemini";

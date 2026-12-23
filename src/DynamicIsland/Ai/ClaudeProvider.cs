@@ -21,10 +21,18 @@ public sealed class ClaudeProvider(string? baseUrl = null) : IChatProvider
         "claude-sonnet-5-6", "claude-sonnet-5-5",
     ];
 
-    // The address is always set here: otherwise the SDK would take it from ANTHROPIC_BASE_URL,
-    // and another program's setting could decide where the user's key is sent.
+    private static readonly HttpClient Http = Web.Internet(Timeout.InfiniteTimeSpan);
+
+    // The SDK takes its address, extra headers and more from ANTHROPIC_ variables. Another program's settings must not
+    // decide where the user's key is sent or what goes with it, so this app forgets them. Other programs keep theirs.
+    static ClaudeProvider()
+    {
+        foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(n => n.StartsWith("ANTHROPIC_", StringComparison.OrdinalIgnoreCase)).ToList())
+            Environment.SetEnvironmentVariable(name, null);
+    }
+
     private AnthropicClient Client(string apiKey) =>
-        new() { ApiKey = apiKey, BaseUrl = baseUrl ?? "https://api.anthropic.com" };
+        new() { ApiKey = apiKey, HttpClient = Http, BaseUrl = baseUrl ?? "https://api.anthropic.com" };
 
     public Task StreamAsync(string apiKey, string model, IReadOnlyList<ChatTurn> history, Action<string> onText, CancellationToken ct) =>
         Guard(ct, async () =>

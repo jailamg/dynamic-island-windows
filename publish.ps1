@@ -4,7 +4,7 @@
 param([string]$To = "$PSScriptRoot\dist")
 $ErrorActionPreference = 'Stop'
 $new = Join-Path ([IO.Path]::GetTempPath()) "DynamicIsland-publish"
-dotnet publish "$PSScriptRoot\src\DynamicIsland" -c Release -o $new -v q
+dotnet publish "$PSScriptRoot\src\DynamicIsland" -c Release -o $new -v q -p:RestoreLockedMode=true
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 New-Item -ItemType Directory -Force $To | Out-Null

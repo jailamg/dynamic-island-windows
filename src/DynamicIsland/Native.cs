@@ -1,5 +1,8 @@
 using System.Runtime.InteropServices;
 
+// Windows functions come from Windows itself, never from a file someone placed beside the exe.
+[assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+
 namespace DynamicIsland;
 
 public static class Hotkeys

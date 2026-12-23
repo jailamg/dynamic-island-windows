@@ -16,7 +16,14 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Suggests a Windows Forms setting; this is a WPF app, which reads the manifest -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
+    <!-- No code from outside can be loaded at the start through DOTNET_STARTUP_HOOKS -->
+    <StartupHookSupport>false</StartupHookSupport>
+    <!-- The exact content of every package is written down in packages.lock.json; publish.ps1 refuses anything else -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
 
     <!-- Publish as ONE exe that runs without installing .NET -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
