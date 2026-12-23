@@ -13,6 +13,40 @@
         <Style x:Key="Group" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="CornerRadius" Value="18"/><Setter Property="Padding" Value="18,15"/><Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
+        <!-- A round colour (Background) -->
+        <Style x:Key="Swatch" TargetType="RadioButton">
+            <Setter Property="Width" Value="42"/><Setter Property="Height" Value="42"/><Setter Property="Margin" Value="0,0,7,7"/><Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+            <Setter Property="Template"><Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid Background="Transparent">
+                        <Ellipse x:Name="Ring" Stroke="Transparent" StrokeThickness="2"/>
+                        <Ellipse Fill="{TemplateBinding Background}" Stroke="#4A4A50" StrokeThickness="1" Margin="5"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="#55555A"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{StaticResource Blue}"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value></Setter>
+        </Style>
+        <!-- A small picture with a name under it -->
+        <Style x:Key="PictureChoice" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Margin" Value="0,0,9,0"/><Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+            <Setter Property="Template"><Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <StackPanel Background="Transparent">
+                        <Border x:Name="B" CornerRadius="14" BorderThickness="2" BorderBrush="Transparent" Padding="2"><ContentPresenter/></Border>
+                        <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#55555A"/><Setter Property="Foreground" Value="{StaticResource Text}"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Blue}"/><Setter Property="Foreground" Value="{StaticResource Text}"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value></Setter>
+        </Style>
         <Style TargetType="Hyperlink"><Setter Property="Foreground" Value="{StaticResource Blue}"/><Setter Property="TextDecorations" Value="{x:Null}"/></Style>
     </Window.Resources>
     <Grid>
@@ -23,6 +57,7 @@
                 <Border x:Name="PageMark" Background="{StaticResource RaisedHover}" CornerRadius="16" Height="38" VerticalAlignment="Top"><Border.RenderTransform><TranslateTransform x:Name="PageMove"/></Border.RenderTransform></Border>
                 <StackPanel x:Name="Pages">
                     <RadioButton Style="{StaticResource NavItem}" Height="38" FontSize="13.5" Tag="&#xE8BD;" Content="AI" Checked="Page_Checked"/>
+                    <RadioButton Style="{StaticResource NavItem}" Height="38" FontSize="13.5" Tag="&#xE790;" Content="Look" Checked="Page_Checked"/>
                     <RadioButton Style="{StaticResource NavItem}" Height="38" FontSize="13.5" Tag="&#xE787;" Content="Calendar" Checked="Page_Checked"/>
                     <RadioButton Style="{StaticResource NavItem}" Height="38" FontSize="13.5" Tag="&#xE765;" Content="Shortcuts" Checked="Page_Checked"/>
                 </StackPanel>
@@ -35,6 +70,32 @@
                     <TextBlock Text="Connect one or more. You can switch between them at any time, even in the middle of a chat." Style="{StaticResource PageHelp}"/>
                     <StackPanel x:Name="ProviderList"/>
                     <TextBlock Text="Keys are encrypted on this PC for your Windows account." Foreground="{StaticResource Muted}" FontSize="12" Margin="4,4,0,0"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
+                <StackPanel Margin="24,20,24,20">
+                    <TextBlock Text="Look" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="The bar at the top of your screen changes as you choose." Style="{StaticResource PageHelp}"/>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Colour" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <WrapPanel x:Name="ColourChoices" Margin="-5,0,0,0"/>
+                            <Button x:Name="OwnColour" Style="{StaticResource Chip}" Content="Choose your own colour…" HorizontalAlignment="Left" Margin="0,3,0,0" Click="OwnColour_Click" AutomationProperties.Name="Choose your own colour"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Shape" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <WrapPanel x:Name="ShapeChoices" Margin="-4,0,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Finish" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <WrapPanel x:Name="FinishChoices" Margin="-4,0,0,0"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
 

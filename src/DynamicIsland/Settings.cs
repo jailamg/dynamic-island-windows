@@ -12,6 +12,9 @@ public sealed class Settings
     public string Provider { get; set; } = "claude";
     /// <summary>A second AI that answers beside the first, or empty.</summary>
     public string CompareWith { get; set; } = "";
+    public string BarColour { get; set; } = "#000000";
+    public string BarShape { get; set; } = "Pill";
+    public string BarFinish { get; set; } = "Solid";
     public string Hotkey { get; set; } = Hotkeys.Default;
     public string SelectionHotkey { get; set; } = "Ctrl+Alt+S";
     public string ScreenshotHotkey { get; set; } = "Ctrl+Alt+A";

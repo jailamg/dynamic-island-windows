@@ -94,7 +94,7 @@ public partial class IslandWindow
         var line = new DockPanel();
         if (e.JoinUrl is { } link)
         {
-            var join = new Button { Style = (Style)FindResource("PrimaryButton"), Background = (Brush)FindResource("Green"), Content = "Join", Padding = new Thickness(14, 4, 14, 4), Tag = link, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            var join = new Button { Style = (Style)FindResource("PrimaryButton"), Background = (Brush)FindResource("Green"), Foreground = (Brush)FindResource("OnGreen"), Content = "Join", Padding = new Thickness(14, 4, 14, 4), Tag = link, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
             System.Windows.Automation.AutomationProperties.SetName(join, $"Join {e.Title}");
             join.Click += Join_Click;
             DockPanel.SetDock(join, Dock.Right);
@@ -176,8 +176,8 @@ public partial class IslandWindow
 
     private void ShowDrop(bool over)
     {
-        Island.Stroke = (Brush)FindResource(over ? "Blue" : "Line");
-        DropZone.Stroke = over ? (Brush)FindResource("Blue") : Frozen("#48484D");
+        Island.SetResourceReference(Liquid.StrokeProperty, over ? "Blue" : "Line");
+        DropZone.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, over ? "Blue" : "Dash");
     }
 
     private void AddFiles(IEnumerable<string> paths)

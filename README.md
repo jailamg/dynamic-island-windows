@@ -16,6 +16,8 @@ a running timer and your next event. Point at it for a quick look, or click it t
 - You can switch between Claude, ChatGPT, Gemini and Ollama in the middle of a chat. The new one sees the conversation so far.
 - **Two answers side by side:** press the AI button and choose a second AI under "Side by side with". Both get the same question, text, picture or file,
   and answer at the same time. Each goes on from its own answers. Choose **Off** for one answer again.
+- **Look:** in Settings, choose a colour (or your own), a shape (Pill, Notch or Block) and a finish (Solid, Gradient or See-through).
+  The bar changes as you choose, and text and icons adapt so they stay easy to read.
 - **Selected text:** select text in any app and press **Ctrl+Alt+S**, then choose Summarize, Translate, Fix writing or Explain, or type a question.
   The island asks the app to copy (Ctrl+Insert) and then puts your clipboard back; Windows clipboard history, if on, may keep the text.
 - **Screenshot:** press **Ctrl+Alt+A** or the camera button and drag around part of the screen. The picture is sent only when you press Send or an action.

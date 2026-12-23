@@ -9,7 +9,7 @@ using DynamicIsland.Ai;
 
 namespace DynamicIsland;
 
-public enum SettingsPage { Ai, Calendar, Shortcuts }
+public enum SettingsPage { Ai, Look, Calendar, Shortcuts }
 
 /// <summary>Settings are stored as soon as they are changed, so there is nothing to save or cancel.</summary>
 public partial class SettingsWindow : Window
@@ -23,6 +23,9 @@ public partial class SettingsWindow : Window
     /// <summary>Puts the chosen shortcuts to use; returns one that another program already has, or null.</summary>
     public Func<string?>? TryShortcuts { get; init; }
 
+    /// <summary>Shows a new colour, shape or finish on the island.</summary>
+    public Action? LookChanged { get; init; }
+
     public SettingsWindow(Settings settings, SettingsPage page = SettingsPage.Ai, string? provider = null)
     {
         InitializeComponent();
@@ -31,6 +34,7 @@ public partial class SettingsWindow : Window
         foreach (var p in Providers.All) AddProvider(p);
         // Show the one that was asked for, or else the first that still needs a key.
         OpenCard(Providers.All.FirstOrDefault(p => p.Id == provider) ?? Providers.All.FirstOrDefault(p => !settings.IsReady(p)));
+        AddLookChoices();
         ShowCalendars();
         foreach (var (text, minutes) in Reminders)
         {
@@ -223,6 +227,82 @@ public partial class SettingsWindow : Window
     }
 
     private TextBlock Label(string text) => new() { Text = text, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 13, 0, 5) };
+
+    // ---- Look ----
+
+    private readonly List<(Liquid Picture, BarShape? Shape, BarFinish? Finish)> _pictures = [];
+
+    private void AddLookChoices()
+    {
+        ShowColours();
+        var look = Look.From(_settings);
+        foreach (var shape in Enum.GetValues<BarShape>())
+            ShapeChoices.Children.Add(PictureChoice(shape.ToString(), "Shape", shape == look.Shape, shape, null, () => _settings.BarShape = shape.ToString()));
+        foreach (var finish in Enum.GetValues<BarFinish>())
+            FinishChoices.Children.Add(PictureChoice(finish == BarFinish.Glass ? "See-through" : finish.ToString(), "Finish", finish == look.Finish, null, finish, () => _settings.BarFinish = finish.ToString()));
+        DrawPictures();
+    }
+
+    private void ShowColours()
+    {
+        ColourChoices.Children.Clear();
+        var current = Look.Text(Look.From(_settings).Colour);
+        var own = Look.Presets.All(p => p.Colour != current);
+        foreach (var (name, colour) in own ? Look.Presets.Append(("Your own", current)) : Look.Presets)
+        {
+            var choice = new RadioButton { Style = (Style)FindResource("Swatch"), Background = new SolidColorBrush(Look.Parse(colour)!.Value), IsChecked = colour == current, ToolTip = name };
+            AutomationProperties.SetName(choice, $"Colour: {name}");
+            choice.Checked += (_, _) => StoreLook(() => _settings.BarColour = colour);
+            ColourChoices.Children.Add(choice);
+        }
+    }
+
+    private RadioButton PictureChoice(string name, string group, bool chosen, BarShape? shape, BarFinish? finish, Action set)
+    {
+        var picture = new Liquid { Width = 128, Height = 56, IsHitTestVisible = false };
+        _pictures.Add((picture, shape, finish));
+        var screen = new Border
+        {
+            Child = picture, CornerRadius = new CornerRadius(10), ClipToBounds = true,
+            Background = new LinearGradientBrush(Color.FromRgb(0x7F, 0xB2, 0xE5), Color.FromRgb(0xE9, 0xB8, 0xA2), 20), // like a wallpaper
+        };
+        var choice = new RadioButton { Content = screen, Tag = name, Style = (Style)FindResource("PictureChoice"), IsChecked = chosen };
+        AutomationProperties.SetName(choice, $"{group}: {name}");
+        choice.Checked += (_, _) => StoreLook(set);
+        return choice;
+    }
+
+    private void DrawPictures()
+    {
+        var look = Look.From(_settings);
+        foreach (var (picture, shape, finish) in _pictures)
+        {
+            var shown = look with { Shape = shape ?? look.Shape, Finish = finish ?? look.Finish };
+            (picture.Fill, picture.Shape) = (shown.Fill(), shown.Shape);
+            picture.Margin = new Thickness(0, shown.Shape == BarShape.Notch ? 0 : 7, 0, 0);
+            picture.Height = 56 - picture.Margin.Top;
+            picture.Become(new Size(88, 26), 13);
+        }
+    }
+
+    private void StoreLook(Action set)
+    {
+        set();
+        Store();
+        DrawPictures();
+        LookChanged?.Invoke();
+    }
+
+    private void OwnColour_Click(object sender, RoutedEventArgs e)
+    {
+        var now = Look.From(_settings).Colour;
+        using var dialog = new System.Windows.Forms.ColorDialog { FullOpen = true, Color = System.Drawing.Color.FromArgb(now.R, now.G, now.B) };
+        if (dialog.ShowDialog(new DialogOwner(new WindowInteropHelper(this).Handle)) != System.Windows.Forms.DialogResult.OK) return;
+        StoreLook(() => _settings.BarColour = Look.Text(Color.FromRgb(dialog.Color.R, dialog.Color.G, dialog.Color.B)));
+        ShowColours();
+    }
+
+    private sealed record DialogOwner(nint Handle) : System.Windows.Forms.IWin32Window;
 
     // ---- Calendar ----
 

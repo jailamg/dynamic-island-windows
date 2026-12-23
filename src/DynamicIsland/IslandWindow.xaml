@@ -7,7 +7,7 @@
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" WindowStartupLocation="Manual"
         FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True">
     <!-- The window is a fixed, see-through area; only the black shape is visible and clickable. -->
-    <local:Liquid x:Name="Island" Stroke="{StaticResource Line}" Margin="0,6,0,0" AllowDrop="True"
+    <local:Liquid x:Name="Island" Stroke="{DynamicResource Line}" Margin="0,6,0,0" AllowDrop="True"
             DragEnter="Island_DragOver" DragOver="Island_DragOver" DragLeave="Island_DragLeave" Drop="Island_Drop">
         <Grid>
             <!-- Closed: clock, song, reminder, or what the AI is doing -->
@@ -18,11 +18,11 @@
                     </ControlTemplate>
                 </Button.Template>
                 <StackPanel x:Name="PillContent" Orientation="Horizontal">
-                    <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{StaticResource Muted}" Margin="0,1,9,0" VerticalAlignment="Center"/>
+                    <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource Muted}" Margin="0,1,9,0" VerticalAlignment="Center"/>
                     <Border x:Name="PillCover" Width="20" Height="20" CornerRadius="5" Margin="0,0,9,0" Visibility="Collapsed"><Border.Background><ImageBrush x:Name="PillArt" Stretch="UniformToFill"/></Border.Background></Border>
-                    <TextBlock x:Name="PillText" Foreground="{StaticResource Text}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                    <TextBlock x:Name="PillText" Foreground="{DynamicResource Text}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
                                MaxWidth="240" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
-                    <TextBlock x:Name="PillTimer" Foreground="{StaticResource Orange}" FontSize="13" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"
+                    <TextBlock x:Name="PillTimer" Foreground="{DynamicResource Orange}" FontSize="13" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"
                                Typography.NumeralAlignment="Tabular" Visibility="Collapsed"/>
                 </StackPanel>
             </Button>
@@ -31,9 +31,9 @@
             <Border x:Name="Peek" Width="400" VerticalAlignment="Top" Background="Transparent" Padding="18,14,18,14" Cursor="Hand" Visibility="Collapsed" MouseLeftButtonUp="Peek_Click">
                 <StackPanel x:Name="PeekRows">
                     <DockPanel>
-                        <TextBlock x:Name="PeekTimer" DockPanel.Dock="Right" Foreground="{StaticResource Orange}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Bottom" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock x:Name="PeekTime" Foreground="{StaticResource Text}" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock x:Name="PeekDate" Foreground="{StaticResource Muted}" FontSize="13" VerticalAlignment="Bottom" Margin="10,0,0,5"/>
+                        <TextBlock x:Name="PeekTimer" DockPanel.Dock="Right" Foreground="{DynamicResource Orange}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Bottom" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock x:Name="PeekTime" Foreground="{DynamicResource Text}" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock x:Name="PeekDate" Foreground="{DynamicResource Muted}" FontSize="13" VerticalAlignment="Bottom" Margin="10,0,0,5"/>
                     </DockPanel>
                     <DockPanel x:Name="PeekSong" Margin="0,10,0,0">
                         <Border Width="38" Height="38" CornerRadius="9" Margin="0,0,11,0"><Border.Background><ImageBrush x:Name="PeekArt" Stretch="UniformToFill"/></Border.Background></Border>
@@ -43,11 +43,11 @@
                             <Button Style="{StaticResource IconButton}" Content="&#xE893;" Click="MediaNext_Click" AutomationProperties.Name="Next track, quick"/>
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="PeekTitle" Foreground="{StaticResource Text}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock x:Name="PeekArtist" Foreground="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="PeekTitle" Foreground="{DynamicResource Text}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="PeekArtist" Foreground="{DynamicResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </DockPanel>
-                    <TextBlock x:Name="PeekEvent" Foreground="{StaticResource Red}" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,10,0,0"/>
+                    <TextBlock x:Name="PeekEvent" Foreground="{DynamicResource Red}" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,10,0,0"/>
                     <UniformGrid Rows="1" Margin="-3,12,-3,0">
                         <Button Style="{StaticResource Chip}" Content="Ask AI" Tag="Chat" Click="Go_Click" Margin="3,0"/>
                         <Button Style="{StaticResource Chip}" Content="Screenshot" Click="Screenshot_Click" Margin="3,0" AutomationProperties.Name="Screenshot, quick"/>
@@ -68,7 +68,7 @@
                         <Button Style="{StaticResource IconButton}" Content="&#xE70E;" Click="Close_Click" ToolTip="Close (Esc)" AutomationProperties.Name="Close"/>
                     </StackPanel>
                     <Grid HorizontalAlignment="Left">
-                        <Border x:Name="NavMark" Background="{StaticResource RaisedHover}" CornerRadius="16" Width="80" HorizontalAlignment="Left"><Border.RenderTransform><TranslateTransform x:Name="NavMove"/></Border.RenderTransform></Border>
+                        <Border x:Name="NavMark" Background="{DynamicResource RaisedHover}" CornerRadius="16" Width="80" HorizontalAlignment="Left"><Border.RenderTransform><TranslateTransform x:Name="NavMove"/></Border.RenderTransform></Border>
                         <StackPanel x:Name="Nav" Orientation="Horizontal">
                             <RadioButton Style="{StaticResource NavItem}" Tag="&#xE80F;" Content="Home" IsChecked="True" Checked="Nav_Checked"/>
                             <RadioButton Style="{StaticResource NavItem}" Tag="&#xE8BD;" Content="Chat" Checked="Nav_Checked"/>
@@ -84,14 +84,14 @@
                     <ScrollViewer VerticalScrollBarVisibility="Hidden" Focusable="False">
                         <StackPanel Margin="0,12,0,0">
                             <DockPanel Margin="8,0,8,10">
-                                <TextBlock x:Name="HomeTime" Foreground="{StaticResource Text}" FontSize="32" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
-                                <TextBlock x:Name="HomeDate" Foreground="{StaticResource Muted}" FontSize="14" VerticalAlignment="Bottom" Margin="12,0,0,6"/>
+                                <TextBlock x:Name="HomeTime" Foreground="{DynamicResource Text}" FontSize="32" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+                                <TextBlock x:Name="HomeDate" Foreground="{DynamicResource Muted}" FontSize="14" VerticalAlignment="Bottom" Margin="12,0,0,6"/>
                             </DockPanel>
-                            <Border x:Name="MediaRow" Background="{StaticResource Raised}" CornerRadius="18" Padding="12" Margin="0,0,0,8" Visibility="Collapsed">
+                            <Border x:Name="MediaRow" Background="{DynamicResource Raised}" CornerRadius="18" Padding="12" Margin="0,0,0,8" Visibility="Collapsed">
                                 <DockPanel>
-                                    <Border Width="52" Height="52" CornerRadius="11" Background="{StaticResource RaisedHover}" Margin="0,0,13,0">
+                                    <Border Width="52" Height="52" CornerRadius="11" Background="{DynamicResource RaisedHover}" Margin="0,0,13,0">
                                         <Grid>
-                                            <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="19" Foreground="{StaticResource Green}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="19" Foreground="{DynamicResource Green}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             <Border CornerRadius="11"><Border.Background><ImageBrush x:Name="MediaArt" Stretch="UniformToFill"/></Border.Background></Border>
                                         </Grid>
                                     </Border>
@@ -101,8 +101,8 @@
                                         <Button x:Name="MediaNext" Style="{StaticResource IconButton}" Content="&#xE893;" Click="MediaNext_Click" AutomationProperties.Name="Next track"/>
                                     </StackPanel>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock x:Name="MediaTitle" Foreground="{StaticResource Text}" FontSize="14.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock x:Name="MediaArtist" Foreground="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="MediaTitle" Foreground="{DynamicResource Text}" FontSize="14.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="MediaArtist" Foreground="{DynamicResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
@@ -112,21 +112,21 @@
                                 <Button Style="{StaticResource Card}" Tag="Calendar" Click="Go_Click" AutomationProperties.Name="Calendar card">
                                     <DockPanel>
                                         <DockPanel DockPanel.Dock="Top">
-                                            <TextBlock Text="&#xE787;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Red}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                            <Button x:Name="HomeJoin" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Background="{StaticResource Green}" Content="Join" Padding="13,2" FontSize="12.5" Click="Join_Click" AutomationProperties.Name="Join meeting"/>
-                                            <TextBlock x:Name="HomeWhen" Foreground="{StaticResource Red}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="&#xE787;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{DynamicResource Red}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <Button x:Name="HomeJoin" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Background="{DynamicResource Green}" Foreground="{DynamicResource OnGreen}" Content="Join" Padding="13,2" FontSize="12.5" Click="Join_Click" AutomationProperties.Name="Join meeting"/>
+                                            <TextBlock x:Name="HomeWhen" Foreground="{DynamicResource Red}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                         </DockPanel>
                                         <StackPanel VerticalAlignment="Bottom">
-                                            <TextBlock x:Name="HomeEvent" Foreground="{StaticResource Text}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock x:Name="HomePlace" Foreground="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="HomeEvent" Foreground="{DynamicResource Text}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="HomePlace" Foreground="{DynamicResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                     </DockPanel>
                                 </Button>
                                 <Button Grid.Column="2" Style="{StaticResource Card}" Tag="Timer" Click="Go_Click" AutomationProperties.Name="Timer card">
                                     <DockPanel>
                                         <DockPanel DockPanel.Dock="Top">
-                                            <TextBlock Text="&#xE916;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Orange}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                            <TextBlock x:Name="HomeTimerLabel" Text="Timer" Foreground="{StaticResource Orange}" FontSize="12.5" VerticalAlignment="Center"/>
+                                            <TextBlock Text="&#xE916;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{DynamicResource Orange}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <TextBlock x:Name="HomeTimerLabel" Text="Timer" Foreground="{DynamicResource Orange}" FontSize="12.5" VerticalAlignment="Center"/>
                                         </DockPanel>
                                         <Grid VerticalAlignment="Bottom">
                                             <StackPanel x:Name="HomeTimerSetup" Orientation="Horizontal">
@@ -137,26 +137,26 @@
                                             <DockPanel x:Name="HomeTimerActive" Visibility="Collapsed">
                                                 <Button x:Name="HomeTimerCancel" DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="Cancel" Click="TimerCancel_Click" Margin="0" AutomationProperties.Name="Cancel timer, quick"/>
                                                 <Button x:Name="HomeTimerPause" DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="Pause" Click="TimerPause_Click" AutomationProperties.Name="Pause timer, quick"/>
-                                                <TextBlock x:Name="HomeTimerText" Foreground="{StaticResource Text}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+                                                <TextBlock x:Name="HomeTimerText" Foreground="{DynamicResource Text}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
                                             </DockPanel>
                                         </Grid>
                                     </DockPanel>
                                 </Button>
                                 <Button Grid.Row="2" Style="{StaticResource Card}" Tag="Files" Click="Go_Click" AutomationProperties.Name="Files card">
                                     <DockPanel>
-                                        <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Icons}" FontSize="22" Foreground="{StaticResource Blue}" VerticalAlignment="Center" Margin="2,0,14,0"/>
+                                        <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Icons}" FontSize="22" Foreground="{DynamicResource Blue}" VerticalAlignment="Center" Margin="2,0,14,0"/>
                                         <StackPanel VerticalAlignment="Center">
-                                            <TextBlock x:Name="HomeFiles" Foreground="{StaticResource Text}" FontSize="14" FontWeight="SemiBold"/>
-                                            <TextBlock x:Name="HomeFilesHint" Foreground="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="HomeFiles" Foreground="{DynamicResource Text}" FontSize="14" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="HomeFilesHint" Foreground="{DynamicResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                     </DockPanel>
                                 </Button>
                                 <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource Card}" Click="Screenshot_Click" AutomationProperties.Name="Screenshot card">
                                     <DockPanel>
-                                        <TextBlock Text="&#xE722;" FontFamily="{StaticResource Icons}" FontSize="22" Foreground="{StaticResource Purple}" VerticalAlignment="Center" Margin="2,0,14,0"/>
+                                        <TextBlock Text="&#xE722;" FontFamily="{StaticResource Icons}" FontSize="22" Foreground="{DynamicResource Purple}" VerticalAlignment="Center" Margin="2,0,14,0"/>
                                         <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="Ask about the screen" Foreground="{StaticResource Text}" FontSize="14" FontWeight="SemiBold"/>
-                                            <TextBlock x:Name="HomeShotHint" Foreground="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="Ask about the screen" Foreground="{DynamicResource Text}" FontSize="14" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="HomeShotHint" Foreground="{DynamicResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                     </DockPanel>
                                 </Button>
@@ -168,8 +168,8 @@
                     <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Hidden" Focusable="False" Visibility="Collapsed">
                         <StackPanel Margin="0,12,8,0">
                             <StackPanel x:Name="ChatEmpty" Margin="8,6,0,4">
-                                <TextBlock Text="What can I help with?" Foreground="{StaticResource Text}" FontSize="20" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="ChatHelp" Foreground="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,10"/>
+                                <TextBlock Text="What can I help with?" Foreground="{DynamicResource Text}" FontSize="20" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="ChatHelp" Foreground="{DynamicResource Muted}" FontSize="13" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,10"/>
                                 <WrapPanel>
                                     <Button x:Name="ChatSetup" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="Settings_Click" AutomationProperties.Name="Connect AI"/>
                                     <Button Style="{StaticResource Chip}" Padding="13,7" Content="Ask about the screen" Click="Screenshot_Click"/>
@@ -186,8 +186,8 @@
                         <StackPanel Margin="0,12,8,0">
                             <StackPanel x:Name="CalendarAsk" Orientation="Horizontal" Margin="4,0,0,4"/>
                             <StackPanel x:Name="CalendarEmpty" Margin="8,6,0,4">
-                                <TextBlock x:Name="CalendarTitle" Foreground="{StaticResource Text}" FontSize="20" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="CalendarHelp" Foreground="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                                <TextBlock x:Name="CalendarTitle" Foreground="{DynamicResource Text}" FontSize="20" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="CalendarHelp" Foreground="{DynamicResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,10"/>
                                 <Button x:Name="CalendarConnect" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Content="Connect a calendar" Click="CalendarConnect_Click"/>
                             </StackPanel>
                             <StackPanel x:Name="Agenda"/>
@@ -200,24 +200,24 @@
                             <Grid HorizontalAlignment="Center">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <RepeatButton x:Name="TimerLess" Content="&#xE738;" Tag="-1" Click="TimerStep_Click" VerticalAlignment="Center" AutomationProperties.Name="One minute less">
-                                    <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border x:Name="B" Width="44" Height="44" CornerRadius="22" Background="{StaticResource Raised}" Cursor="Hand"><TextBlock Text="{TemplateBinding Content}" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Text}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource RaisedHover}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></RepeatButton.Template>
+                                    <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border x:Name="B" Width="44" Height="44" CornerRadius="22" Background="{DynamicResource Raised}" Cursor="Hand"><TextBlock Text="{TemplateBinding Content}" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{DynamicResource Text}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource RaisedHover}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></RepeatButton.Template>
                                 </RepeatButton>
                                 <Grid x:Name="Ring" Grid.Column="1" Width="190" Height="190" Margin="26,0" Background="Transparent" Cursor="Hand"
                                       MouseLeftButtonDown="Ring_Down" MouseMove="Ring_Move" MouseLeftButtonUp="Ring_Up" MouseWheel="Ring_Wheel">
-                                    <Ellipse Stroke="#242428" StrokeThickness="11" Margin="4"/>
-                                    <Path x:Name="RingArc" Stroke="{StaticResource Orange}" StrokeThickness="11" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                    <Ellipse x:Name="RingKnob" Width="21" Height="21" Fill="White" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                                    <Ellipse Stroke="{DynamicResource RaisedHover}" StrokeThickness="11" Margin="4"/>
+                                    <Path x:Name="RingArc" Stroke="{DynamicResource Orange}" StrokeThickness="11" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <Ellipse x:Name="RingKnob" Width="21" Height="21" Fill="{DynamicResource Strong}" HorizontalAlignment="Left" VerticalAlignment="Top"/>
                                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                        <TextBox x:Name="TimerMinutes" Text="10" MaxLength="5" MinWidth="70" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Text}" CaretBrush="White" FontSize="42" FontWeight="SemiBold" TextAlignment="Center" HorizontalAlignment="Center"
+                                        <TextBox x:Name="TimerMinutes" Text="10" MaxLength="5" MinWidth="70" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}" CaretBrush="{DynamicResource Text}" FontSize="42" FontWeight="SemiBold" TextAlignment="Center" HorizontalAlignment="Center"
                                                  PreviewKeyDown="TimerMinutes_KeyDown" TextChanged="TimerMinutes_TextChanged" AutomationProperties.Name="Timer minutes"/>
-                                        <TextBlock x:Name="TimerText" Foreground="{StaticResource Text}" FontSize="40" FontWeight="SemiBold" HorizontalAlignment="Center" Typography.NumeralAlignment="Tabular" Visibility="Collapsed"/>
-                                        <TextBlock x:Name="TimerLabel" Text="minutes" Foreground="{StaticResource Muted}" FontSize="13" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="TimerText" Foreground="{DynamicResource Text}" FontSize="40" FontWeight="SemiBold" HorizontalAlignment="Center" Typography.NumeralAlignment="Tabular" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="TimerLabel" Text="minutes" Foreground="{DynamicResource Muted}" FontSize="13" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Grid>
                                 <RepeatButton x:Name="TimerMore" Grid.Column="2" Content="&#xE710;" Tag="1" Click="TimerStep_Click" VerticalAlignment="Center" Template="{Binding Template, ElementName=TimerLess}" AutomationProperties.Name="One minute more"/>
                             </Grid>
                             <StackPanel x:Name="TimerSetup" HorizontalAlignment="Center" Margin="0,14,0,0">
-                                <Button x:Name="TimerStart" Style="{StaticResource PrimaryButton}" Background="{StaticResource Orange}" Content="Start" Padding="44,8" HorizontalAlignment="Center" Click="TimerStart_Click"/>
+                                <Button x:Name="TimerStart" Style="{StaticResource PrimaryButton}" Background="{DynamicResource Orange}" Foreground="{DynamicResource OnOrange}" Content="Start" Padding="44,8" HorizontalAlignment="Center" Click="TimerStart_Click"/>
                                 <StackPanel Orientation="Horizontal" Margin="6,12,0,0">
                                     <Button Style="{StaticResource Chip}" Content="5 min" Tag="5" Click="TimerPreset_Click" AutomationProperties.Name="Start 5 minutes"/>
                                     <Button Style="{StaticResource Chip}" Content="10 min" Tag="10" Click="TimerPreset_Click" AutomationProperties.Name="Start 10 minutes"/>
@@ -239,9 +239,9 @@
                         <StackPanel Margin="0,12,8,0">
                             <StackPanel x:Name="Shelf"/>
                             <Grid Height="104" Margin="0,2,0,0">
-                                <Rectangle x:Name="DropZone" Stroke="#48484D" StrokeThickness="1.5" StrokeDashArray="5 4" RadiusX="18" RadiusY="18"/>
+                                <Rectangle x:Name="DropZone" Stroke="{DynamicResource Dash}" StrokeThickness="1.5" StrokeDashArray="5 4" RadiusX="18" RadiusY="18"/>
                                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                    <TextBlock Text="Drop files here to keep them at hand" Foreground="{StaticResource Text}" FontSize="14" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Drop files here to keep them at hand" Foreground="{DynamicResource Text}" FontSize="14" HorizontalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="6,9,0,0">
                                         <Button Style="{StaticResource Chip}" Content="Choose files" Click="ShelfChoose_Click"/>
                                         <Button x:Name="ShelfClear" Style="{StaticResource Chip}" Content="Clear all" Click="ShelfClear_Click"/>
@@ -254,16 +254,16 @@
 
                 <StackPanel x:Name="Bottom" Grid.Row="2" Margin="0,10,0,14">
                     <!-- Selected text, a picture or a file waiting to be sent -->
-                    <Border x:Name="AttachRow" Background="{StaticResource Raised}" CornerRadius="18" Padding="12,10" Margin="0,0,0,8" Visibility="Collapsed">
+                    <Border x:Name="AttachRow" Background="{DynamicResource Raised}" CornerRadius="18" Padding="12,10" Margin="0,0,0,8" Visibility="Collapsed">
                         <StackPanel>
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="12" Click="AttachRemove_Click" VerticalAlignment="Center" AutomationProperties.Name="Remove attachment" ToolTip="Remove"/>
-                                <Border x:Name="AttachPicture" DockPanel.Dock="Left" Width="70" Height="44" CornerRadius="9" Margin="0,0,11,0" BorderThickness="1" BorderBrush="#3A3A3C">
+                                <Border x:Name="AttachPicture" DockPanel.Dock="Left" Width="70" Height="44" CornerRadius="9" Margin="0,0,11,0" BorderThickness="1" BorderBrush="{DynamicResource Line}">
                                     <Border.Background><ImageBrush x:Name="AttachImage" Stretch="UniformToFill"/></Border.Background>
                                 </Border>
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock x:Name="AttachTitle" Foreground="{StaticResource Text}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock x:Name="AttachDetail" Foreground="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="AttachTitle" Foreground="{DynamicResource Text}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="AttachDetail" Foreground="{DynamicResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </DockPanel>
                             <WrapPanel x:Name="AttachActions" Margin="0,9,0,0"/>
@@ -275,7 +275,7 @@
                         <!-- A second AI that answers next to it -->
                         <WrapPanel x:Name="AiBeside" Margin="8,8,0,0"/>
                     </StackPanel>
-                    <Border x:Name="InputBar" Background="{StaticResource Raised}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="22" Padding="5">
+                    <Border x:Name="InputBar" Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="22" Padding="5">
                         <DockPanel>
                             <Button x:Name="AiChip" VerticalAlignment="Bottom" Style="{StaticResource Chip}" Click="AiChip_Click" Margin="0,0,8,0" Height="32" ToolTip="Choose the AI" AutomationProperties.Name="Choose the AI">
                                 <StackPanel Orientation="Horizontal">
@@ -288,8 +288,8 @@
                                     Click="Send_Click" AutomationProperties.Name="Send" ToolTip="Send (Enter)"/>
                             <Button x:Name="Shot" DockPanel.Dock="Right" VerticalAlignment="Bottom" Style="{StaticResource IconButton}" Content="&#xE722;" Margin="0,0,4,0" Click="Screenshot_Click" AutomationProperties.Name="Screenshot" ToolTip="Ask about part of the screen"/>
                             <Grid>
-                                <TextBlock x:Name="Hint" Foreground="{StaticResource Muted}" FontSize="14" VerticalAlignment="Center" Margin="2,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
-                                <TextBox x:Name="Input" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Text}" CaretBrush="White"
+                                <TextBlock x:Name="Hint" Foreground="{DynamicResource Muted}" FontSize="14" VerticalAlignment="Center" Margin="2,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+                                <TextBox x:Name="Input" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}" CaretBrush="{DynamicResource Text}"
                                          FontSize="14" VerticalAlignment="Center" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="110"
                                          VerticalScrollBarVisibility="Auto" PreviewKeyDown="Input_KeyDown" TextChanged="Input_TextChanged"
                                          AutomationProperties.Name="Message"/>

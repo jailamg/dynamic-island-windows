@@ -369,24 +369,27 @@ public partial class IslandWindow
         var box = new TextBox
         {
             Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0),
-            Background = Brushes.Transparent, Foreground = (Brush)FindResource("Text"), FontSize = 14,
+            Background = Brushes.Transparent, FontSize = 14,
         };
+        box.SetResourceReference(ForegroundProperty, fromUser ? "OnAccent" : "Text");
+        box.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.CaretBrushProperty, "Text");
         // Let the wheel scroll the conversation instead of stopping at the bubble.
         box.PreviewMouseWheel += (_, e) => { Scroll.ScrollToVerticalOffset(Scroll.VerticalOffset - e.Delta / 2.0); e.Handled = true; };
         var content = new StackPanel();
         if (name is not null)
-            content.Children.Add(new TextBlock { Text = name, Foreground = (Brush)FindResource("Muted"), FontSize = 11.5, Margin = new Thickness(2, 0, 0, 2) });
+            content.Children.Add(Coloured(new TextBlock { Text = name, FontSize = 11.5, Margin = new Thickness(2, 0, 0, 2) }, "Muted"));
         if (attachment?.File is { IsPdf: false } image)
             content.Children.Add(new Image { Source = ReadImage(image, 520), MaxWidth = 260, MaxHeight = 130, Margin = new Thickness(0, 2, 0, 6), HorizontalAlignment = HorizontalAlignment.Left });
         content.Children.Add(box);
         if ((attachment?.Name ?? (attachment?.Text is { } quoted ? Short(quoted, 160) : null)) is { } source)
-            content.Children.Add(new TextBlock { Text = source, Foreground = Brushes.White, Opacity = 0.75, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 4, 2, 0) });
+            content.Children.Add(Coloured(new TextBlock { Text = source, Opacity = 0.8, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 4, 2, 0) }, "OnAccent"));
         var bubble = new Border
         {
             Child = content, CornerRadius = fromUser ? new CornerRadius(18, 18, 5, 18) : new CornerRadius(18, 18, 18, 5), Padding = new Thickness(11, 8, 11, 9), Margin = new Thickness(0, 0, 0, 8),
-            Background = fromUser ? (Brush)FindResource("Accent") : (Brush)FindResource("Raised"), MaxWidth = 470,
+            MaxWidth = 470,
             HorizontalAlignment = fromUser ? HorizontalAlignment.Right : HorizontalAlignment.Left,
         };
+        bubble.SetResourceReference(Border.BackgroundProperty, fromUser ? "Accent" : "Raised");
         place ??= Messages;
         if (place != Messages) (bubble.HorizontalAlignment, bubble.MaxWidth) = (HorizontalAlignment.Stretch, double.PositiveInfinity);
         place.Children.Add(bubble);
@@ -398,8 +401,9 @@ public partial class IslandWindow
     {
         var note = new TextBlock
         {
-            Text = text, Foreground = (Brush)FindResource("Muted"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 0, 6, 10),
+            Text = text, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 0, 6, 10),
         };
+        Coloured(note, "Muted");
         (place ?? Messages).Children.Add(note);
         ChatChanged(note, 0);
         return note;

@@ -23,7 +23,7 @@ public struct Sprung(double value)
 }
 
 /// <summary>
-/// The black shape of the island, moving like a drop of water: it swells towards the mouse, falls faster than it
+/// The shape of the island, moving like a drop of water: it swells towards the mouse, falls faster than it
 /// spreads, hangs a little lower while it falls, and wobbles before it comes to rest. Its content is placed inside.
 /// </summary>
 public sealed class Liquid : Decorator
@@ -36,7 +36,22 @@ public sealed class Liquid : Decorator
     public static readonly DependencyProperty StrokeProperty = DependencyProperty.Register(nameof(Stroke), typeof(Brush), typeof(Liquid),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty FillProperty = DependencyProperty.Register(nameof(Fill), typeof(Brush), typeof(Liquid),
+        new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ShapeProperty = DependencyProperty.Register(nameof(Shape), typeof(BarShape), typeof(Liquid),
+        new FrameworkPropertyMetadata(BarShape.Pill, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public Brush? Stroke { get => (Brush?)GetValue(StrokeProperty); set => SetValue(StrokeProperty, value); }
+    public Brush Fill { get => (Brush)GetValue(FillProperty); set => SetValue(FillProperty, value); }
+    public BarShape Shape { get => (BarShape)GetValue(ShapeProperty); set => SetValue(ShapeProperty, value); }
+
+    /// <summary>Takes a size at once, for a picture of the shape.</summary>
+    public void Become(Size size, double radius)
+    {
+        (_width.Target, _foot.Target, _height.Target, _radius.Target) = (size.Width, size.Width, size.Height, radius);
+        Settle();
+    }
 
 
     /// <summary>Flows to a new size.</summary>
@@ -180,20 +195,22 @@ public sealed class Liquid : Decorator
     protected override void OnRender(DrawingContext context)
     {
         var pen = Stroke is null ? null : new Pen(Stroke, 1);
-        context.DrawGeometry(Brushes.Black, pen, Outline(Math.Round(ActualWidth / 2)));
+        context.DrawGeometry(Fill, pen, Outline(Math.Round(ActualWidth / 2)));
     }
 
     /// <summary>The shape around a vertical line at <paramref name="middle"/>, with its top at 0.5.</summary>
     private StreamGeometry Outline(double middle)
     {
         const double round = 0.5523; // turns two control points into a quarter circle
-        double top = 0.5, half = Math.Max(8, _width.Value / 2 - 0.5), bottom = top + Math.Max(8, _height.Value - 1);
-        var r = Math.Clamp(_radius.Value, 4, (bottom - top) / 2);
+        var notch = Shape == BarShape.Notch;
+        const double flare = 9; // where a notch runs out into the edge of the screen
+        double top = notch ? -1 : 0.5, half = Math.Max(8, _width.Value / 2 - 0.5), bottom = 0.5 + Math.Max(8, _height.Value - 1);
+        var r = Math.Clamp(_radius.Value * (Shape == BarShape.Block ? 0.4 : 1), 4, (bottom - top) / 2);
         // The sides can only lean as far as there is straight side to bend; a low shape has none.
         var lean = (bottom - top - 2 * r) * 0.35;
         var foot = Math.Max(8, half + Math.Clamp((_foot.Value - _width.Value) / 2, -lean, lean));
         double rt = Math.Min(r, half), rb = Math.Min(r, foot), c = 1 - round;
-        double sideTop = top + rt, sideBottom = bottom - rb, bend = (sideBottom - sideTop) * 0.5;
+        double sideTop = top + (notch ? flare : rt), sideBottom = bottom - rb, bend = (sideBottom - sideTop) * 0.5;
 
         // The swelling needs a straight piece of edge to stand on.
         var flat = Math.Max(1, foot - rb);
@@ -205,9 +222,18 @@ public sealed class Liquid : Decorator
         using (var g = shape.Open())
         {
             Point P(double dx, double y) => new(middle + dx, y);
-            g.BeginFigure(P(-half + rt, top), true, true);
-            g.LineTo(P(half - rt, top), true, true);
-            g.BezierTo(P(half - rt * c, top), P(half, top + rt * c), P(half, sideTop), true, true);
+            if (notch)
+            {
+                g.BeginFigure(P(-half - flare, top), true, true);
+                g.LineTo(P(half + flare, top), true, true);
+                g.BezierTo(P(half + flare * c, top), P(half, top + flare * c), P(half, sideTop), true, true);
+            }
+            else
+            {
+                g.BeginFigure(P(-half + rt, top), true, true);
+                g.LineTo(P(half - rt, top), true, true);
+                g.BezierTo(P(half - rt * c, top), P(half, top + rt * c), P(half, sideTop), true, true);
+            }
             g.BezierTo(P(half, sideTop + bend), P(foot, sideBottom - bend), P(foot, sideBottom), true, true);
             g.BezierTo(P(foot, bottom - rb * c), P(foot - rb * c, bottom), P(edge, bottom), true, true);
             g.LineTo(P(x + reach, bottom), true, true);
@@ -216,7 +242,8 @@ public sealed class Liquid : Decorator
             g.LineTo(P(-edge, bottom), true, true);
             g.BezierTo(P(-foot + rb * c, bottom), P(-foot, bottom - rb * c), P(-foot, sideBottom), true, true);
             g.BezierTo(P(-foot, sideBottom - bend), P(-half, sideTop + bend), P(-half, sideTop), true, true);
-            g.BezierTo(P(-half, top + rt * c), P(-half + rt * c, top), P(-half + rt, top), true, true);
+            if (notch) g.BezierTo(P(-half, top + flare * c), P(-half - flare * c, top), P(-half - flare, top), true, true);
+            else g.BezierTo(P(-half, top + rt * c), P(-half + rt * c, top), P(-half + rt, top), true, true);
         }
         shape.Freeze();
         return shape;
