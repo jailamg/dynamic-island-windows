@@ -42,7 +42,7 @@ dotnet run --project tests/FakeAi             # checks the AI connections agains
 dotnet run --project tests/FakeAi -- player   # plays two silent tracks, to try the media controls
 dotnet run --project tests/FakeAi -- media    # checks the media controls on those tracks
 dotnet run --project tests/FakeAi -- drop     # checks the hover animation (add a .png name to draw it)
-dotnet publish src/DynamicIsland -o dist      # builds the single exe
+./publish.ps1                                 # builds the single exe into dist (exit the app first)
 ```
 
 To try the app without keys, run `dotnet run --project tests/FakeAi -- serve`, set
