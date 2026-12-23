@@ -78,7 +78,7 @@ public partial class IslandWindow
             if (date != day) Agenda.Children.Add(Heading(CalendarFeed.Day(day = date, now)));
             Agenda.Children.Add(EventRow(e, now));
         }
-        if (_view is View.Calendar or View.Home) ResizeOpen(420, Motion.Bouncy);
+        if (_view is View.Calendar or View.Home) ResizeOpen(Motion.Bouncy);
     }
 
     private TextBlock Heading(string text)
@@ -176,7 +176,7 @@ public partial class IslandWindow
 
     private void ShowDrop(bool over)
     {
-        Island.BorderBrush = (Brush)FindResource(over ? "Blue" : "Line");
+        Island.Stroke = (Brush)FindResource(over ? "Blue" : "Line");
         DropZone.Stroke = over ? (Brush)FindResource("Blue") : Frozen("#48484D");
     }
 
@@ -194,7 +194,7 @@ public partial class IslandWindow
         ShelfClear.Visibility = _files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         HomeFiles.Text = _files.Count switch { 0 => "File shelf", 1 => "1 file kept", var n => $"{n} files kept" };
         HomeFilesHint.Text = _files.Count == 0 ? "Drop files on the island" : string.Join(", ", _files.Select(Path.GetFileName));
-        ResizeOpen(420, Motion.Bouncy);
+        ResizeOpen(Motion.Bouncy);
     }
 
     private Border FileRow(string path)
@@ -323,7 +323,7 @@ public partial class IslandWindow
             MediaPrevious.IsEnabled = song.CanPrevious;
             MediaNext.IsEnabled = song.CanNext;
         }
-        if (!_open) ShowPill(); else if (resize) ResizeOpen(420, Motion.Bouncy);
+        if (!_open) ShowPill(); else if (resize) ResizeOpen(Motion.Bouncy);
     }
 
     private async void MediaPrevious_Click(object sender, RoutedEventArgs e) => await _media.PreviousAsync();
@@ -348,7 +348,7 @@ public partial class IslandWindow
         HomeTimerText.FontSize = state == TimerState.Finished ? 17 : 24;
         _clock.Interval = TimeSpan.FromMilliseconds(state == TimerState.Running ? 200 : 1000);
         ShowTimerProgress();
-        ResizeOpen(420, Motion.Bouncy);
+        ResizeOpen(Motion.Bouncy);
     }
 
     private void ShowTimerProgress()
