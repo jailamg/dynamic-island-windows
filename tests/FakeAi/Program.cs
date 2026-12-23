@@ -1,0 +1,149 @@
+// A local stand-in for the Claude and OpenAI APIs, so the app can be tested without keys or cost.
+//   dotnet run          runs the checks
+//   dotnet run -- serve keeps the server running for a debug build of the app (see README)
+// The last user message picks the behaviour: "refuse", "cut", "drop", "slow", otherwise a normal answer.
+// The key "bad" is rejected, "limit" gets a 429, "broke" gets OpenAI's no-credit error.
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using DynamicIsland.Ai;
+
+const string Url = "http://localhost:5599";
+var lastBody = "";
+var listener = new HttpListener();
+listener.Prefixes.Add(Url + "/");
+listener.Start();
+_ = Task.Run(async () => { while (true) { var c = await listener.GetContextAsync(); _ = Task.Run(() => Handle(c)); } });
+
+if (args.Contains("serve"))
+{
+    Console.WriteLine($"Fake AI server on {Url}. Press Ctrl+C to stop.");
+    await Task.Delay(-1);
+}
+
+var failed = 0;
+IChatProvider claude = new ClaudeProvider(Url), openai = new OpenAiProvider(Url + "/v1");
+foreach (var p in new[] { claude, openai })
+{
+    await Check(p, "normal answer", "ok", "hello", text: "Hello from the fake server.");
+    await Check(p, "cut off keeps text", "ok", "cut", text: "Hello from the fake server.", error: "cut off", keep: true);
+    await Check(p, "lost connection", "ok", "drop", text: "Hello from the fake server.", error: "ended early", keep: true);
+    await Check(p, "bad key", "bad", "hello", error: "did not accept the API key");
+    await Check(p, "rate limit", "limit", "hello", error: "limit was reached");
+    Report(p, "lists chat models", (await p.ListModelsAsync("ok", default)).Contains(p.DefaultModel));
+
+    // Stop button
+    using var stop = new CancellationTokenSource();
+    var got = 0;
+    try { await p.StreamAsync("ok", p.DefaultModel, [new(true, "slow")], _ => { if (++got == 2) stop.Cancel(); }, stop.Token); Report(p, "stop", false); }
+    catch (OperationCanceledException) { Report(p, "stop", got == 2); }
+
+    // Shared history reaches the service in order
+    await p.StreamAsync("ok", p.DefaultModel, [new(true, "one"), new(false, "two"), new(true, "three")], _ => { }, default);
+    using var sent = JsonDocument.Parse(lastBody);
+    var turns = sent.RootElement.GetProperty(p.Id == "claude" ? "messages" : "input").EnumerateArray()
+        .Select(m => m.GetProperty("role").GetString() + ":" + m.GetProperty("content").GetString());
+    Report(p, "history", string.Join(",", turns) == "user:one,assistant:two,user:three");
+}
+await Check(claude, "refusal", "ok", "refuse", error: "declined");
+await Check(openai, "no credit", "broke", "hello", error: "no API credit");
+await Check(new OpenAiProvider("http://localhost:5598"), "server down", "ok", "hello", error: "Could not reach");
+await Check(new ClaudeProvider("http://localhost:5598"), "server down", "ok", "hello", error: "Could not reach");
+
+Console.WriteLine(failed == 0 ? "All checks passed." : $"{failed} check(s) FAILED.");
+return failed;
+
+async Task Check(IChatProvider p, string name, string key, string message, string? text = null, string? error = null, bool keep = false)
+{
+    var got = new StringBuilder();
+    string? problem = null;
+    try
+    {
+        await p.StreamAsync(key, p.DefaultModel, [new(true, message)], s => got.Append(s), new CancellationTokenSource(10_000).Token);
+        if (error is not null) problem = "expected an error";
+    }
+    catch (ChatException e)
+    {
+        if (error is null || !e.Message.Contains(error) || e.KeepPartial != keep) problem = e.Message;
+    }
+    catch (Exception e) { problem = e.GetType().Name + ": " + e.Message; }
+    if (problem is null && text is not null && got.ToString() != text) problem = $"text was '{got}'";
+    Report(p, name, problem is null, problem);
+}
+
+void Report(IChatProvider p, string name, bool ok, string? detail = null)
+{
+    if (!ok) failed++;
+    Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {p.Name}: {name} {detail}");
+}
+
+void Handle(HttpListenerContext c)
+{
+    try
+    {
+        var path = c.Request.Url!.AbsolutePath;
+        var isClaude = c.Request.Headers["anthropic-version"] is not null;
+        var key = c.Request.Headers["Authorization"]!["Bearer ".Length..];
+        if (key == "bad") { Json(c, 401, """{"type":"error","error":{"type":"authentication_error","message":"bad key"}}"""); return; }
+        if (key == "limit") { Json(c, 429, """{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}"""); return; }
+        if (key == "broke") { Json(c, 429, """{"error":{"code":"insufficient_quota","message":"no credit"}}"""); return; }
+
+        if (path.EndsWith("/models"))
+        {
+            Json(c, 200, isClaude
+                ? """{"data":[{"id":"claude-opus-5-6","type":"model","display_name":"Claude Opus 5.6","created_at":"2026-01-01T00:00:00Z"},{"id":"claude-haiku-5-5","type":"model","display_name":"Claude Haiku 5.5","created_at":"2026-01-01T00:00:00Z"}],"has_more":false,"first_id":"claude-opus-5-6","last_id":"claude-haiku-5-5"}"""
+                : """{"data":[{"id":"gpt-6.2-sol"},{"id":"gpt-image-2.6-flare"},{"id":"gpt-6-luna"}]}""");
+            return;
+        }
+
+        var body = lastBody = new StreamReader(c.Request.InputStream).ReadToEnd();
+        using var doc = JsonDocument.Parse(body);
+        var message = doc.RootElement.GetProperty(isClaude ? "messages" : "input").EnumerateArray().Last().GetProperty("content").GetString();
+        c.Response.ContentType = "text/event-stream";
+        c.Response.SendChunked = true;
+
+        void Send(string type, object data)
+        {
+            var bytes = Encoding.UTF8.GetBytes($"event: {type}\ndata: {JsonSerializer.Serialize(data)}\n\n");
+            c.Response.OutputStream.Write(bytes);
+            c.Response.OutputStream.Flush();
+        }
+
+        string[] words = message == "slow"
+            ? Enumerable.Range(1, 60).Select(i => $"word{i} ").ToArray()
+            : ["Hello ", "from ", "the ", "fake ", "server."];
+        var pause = args.Contains("serve") || message == "slow" ? 120 : 5;
+
+        if (isClaude)
+        {
+            Send("message_start", new { type = "message_start", message = new { id = "msg_1", type = "message", role = "assistant", model = "claude-opus-5-6", content = Array.Empty<object>(), stop_reason = (string?)null, stop_sequence = (string?)null, usage = new { input_tokens = 1, output_tokens = 1 } } });
+            Send("content_block_start", new { type = "content_block_start", index = 0, content_block = new { type = "text", text = "" } });
+            foreach (var w in words) { Send("content_block_delta", new { type = "content_block_delta", index = 0, delta = new { type = "text_delta", text = w } }); Thread.Sleep(pause); }
+            if (message != "drop")
+            {
+                Send("content_block_stop", new { type = "content_block_stop", index = 0 });
+                Send("message_delta", new { type = "message_delta", delta = new { stop_reason = message switch { "refuse" => "refusal", "cut" => "max_tokens", _ => "end_turn" }, stop_sequence = (string?)null }, usage = new { output_tokens = 5 } });
+                Send("message_stop", new { type = "message_stop" });
+            }
+        }
+        else
+        {
+            Send("response.created", new { type = "response.created" });
+            foreach (var w in words) { Send("response.output_text.delta", new { type = "response.output_text.delta", delta = w }); Thread.Sleep(pause); }
+            if (message == "cut") Send("response.incomplete", new { type = "response.incomplete" });
+            else if (message != "drop") Send("response.completed", new { type = "response.completed" });
+        }
+        c.Response.Close();
+    }
+    catch (Exception e) when (e is HttpListenerException or IOException or ObjectDisposedException) { /* the client went away */ }
+    catch (Exception e) { Console.WriteLine($"Fake server error: {e}"); c.Response.Abort(); }
+}
+
+static void Json(HttpListenerContext c, int status, string body)
+{
+    c.Response.StatusCode = status;
+    c.Response.ContentType = "application/json";
+    c.Response.Headers["x-should-retry"] = "false";
+    c.Response.OutputStream.Write(Encoding.UTF8.GetBytes(body));
+    c.Response.Close();
+}
