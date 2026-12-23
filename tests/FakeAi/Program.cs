@@ -124,6 +124,8 @@ Test("large screenshot is made smaller", whole.PixelWidth == 2000 && whole.Pixel
 
 await CheckFilesAsync();
 
+Test("Markdown is shown as text", PlainText.From("## Title\n**Bold:** a\n*   one\n  * two") == "Title\nBold: a\n• one\n  • two");
+Test("code is left alone", PlainText.From("x = 2**3 * 4**2\n```\n* a **b**\n```") == "x = 2**3 * 4**2\n```\n* a **b**\n```");
 await CheckCalendarAsync();
 
 // Timer, with a clock the test controls
@@ -131,6 +133,7 @@ var clock = 0L;
 var timer = new CountdownTimer(() => clock);
 timer.Start(TimeSpan.FromMinutes(5));
 Test("timer starts", timer.Text == "5:00" && timer.State == TimerState.Running);
+Test("timer length", timer.Length == TimeSpan.FromMinutes(5));
 clock += 60_500; Test("timer counts", timer.Text == "4:00" && !timer.CheckFinished());
 timer.Pause(); clock += 999_000; Test("pause holds", timer.Text == "4:00" && !timer.CheckFinished());
 timer.Resume(); timer.Add(TimeSpan.FromMinutes(1)); Test("resume and +1 min", timer.Text == "5:00");

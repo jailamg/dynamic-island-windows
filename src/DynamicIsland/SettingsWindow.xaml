@@ -1,50 +1,95 @@
 <Window x:Class="DynamicIsland.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Dynamic Island settings" Width="480" SizeToContent="Height" ResizeMode="NoResize"
-        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Background="#FAFAFA">
-    <DockPanel Margin="22,18,0,20">
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,0,22,0">
-            <TextBlock x:Name="ErrorText" Foreground="#B3261E" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-                <Button Content="Cancel" IsCancel="True" Padding="16,6" Margin="0,0,8,0" Click="Cancel_Click"/>
-                <Button Content="Save" IsDefault="True" Padding="20,6" Click="Save_Click"/>
-            </StackPanel>
-        </StackPanel>
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <StackPanel Margin="0,0,22,0">
-        <StackPanel x:Name="ProviderList"/>
-        <TextBlock Text="Calendar" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,2"/>
-        <TextBlock Foreground="#5F5F64" FontSize="12" TextWrapping="Wrap">
-            Shows your events and reminds you. The app can only read the calendar. It works with the private iCal link of Google, Outlook or iCloud. In Google Calendar: Settings, your calendar, "Secret address in iCal format".
-            <Hyperlink Click="GoogleCalendar_Click">Open Google Calendar settings</Hyperlink>
-        </TextBlock>
-        <StackPanel x:Name="CalendarList" Margin="0,4,0,0"/>
-        <TextBlock Text="Private calendar link" Margin="0,6,0,4"/>
-        <DockPanel>
-            <Button x:Name="CalendarAdd" DockPanel.Dock="Right" Content="Add calendar" Padding="12,5" Margin="8,0,0,0" Click="CalendarAdd_Click"/>
-            <PasswordBox x:Name="CalendarBox" Padding="6,5" AutomationProperties.Name="Private calendar link"/>
+        Title="Dynamic Island settings" Width="760" Height="640" MinWidth="680" MinHeight="420"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Background="#0C0C0E" Foreground="{StaticResource Text}" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style x:Key="PageTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="PageHelp" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="19"/><Setter Property="Margin" Value="0,0,0,16"/>
+        </Style>
+        <Style x:Key="Group" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="CornerRadius" Value="18"/><Setter Property="Padding" Value="18,15"/><Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style TargetType="Hyperlink"><Setter Property="Foreground" Value="{StaticResource Blue}"/><Setter Property="TextDecorations" Value="{x:Null}"/></Style>
+    </Window.Resources>
+    <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <DockPanel Margin="14,18,0,18">
+            <TextBlock x:Name="SavedText" DockPanel.Dock="Bottom" Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="12,0,8,0" Text="Changes are saved as you make them."/>
+            <Grid VerticalAlignment="Top">
+                <Border x:Name="PageMark" Background="{StaticResource RaisedHover}" CornerRadius="16" Height="38" VerticalAlignment="Top"><Border.RenderTransform><TranslateTransform x:Name="PageMove"/></Border.RenderTransform></Border>
+                <StackPanel x:Name="Pages">
+                    <RadioButton Style="{StaticResource NavItem}" Height="38" FontSize="13.5" Tag="&#xE8BD;" Content="AI" Checked="Page_Checked"/>
+                    <RadioButton Style="{StaticResource NavItem}" Height="38" FontSize="13.5" Tag="&#xE787;" Content="Calendar" Checked="Page_Checked"/>
+                    <RadioButton Style="{StaticResource NavItem}" Height="38" FontSize="13.5" Tag="&#xE765;" Content="Shortcuts" Checked="Page_Checked"/>
+                </StackPanel>
+            </Grid>
         </DockPanel>
-        <TextBlock x:Name="CalendarStatus" Foreground="#5F5F64" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,4"/>
-        <Grid Margin="0,0,0,16">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
-            <TextBlock Text="Remind me before an event" VerticalAlignment="Center"/>
-            <ComboBox x:Name="RemindBox" Grid.Column="1" Padding="8,5" AutomationProperties.Name="Remind me before an event"/>
+        <Grid x:Name="PageHost" Grid.Column="1" ClipToBounds="True">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel Margin="24,20,24,20">
+                    <TextBlock Text="AI" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="Connect one or more. You can switch between them at any time, even in the middle of a chat." Style="{StaticResource PageHelp}"/>
+                    <StackPanel x:Name="ProviderList"/>
+                    <TextBlock Text="Keys are encrypted on this PC for your Windows account." Foreground="{StaticResource Muted}" FontSize="12" Margin="4,4,0,0"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
+                <StackPanel Margin="24,20,24,20">
+                    <TextBlock Text="Calendar" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="See your next event and get a reminder before it starts. The app can only read your calendar, never change it." Style="{StaticResource PageHelp}"/>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Your calendars" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                            <StackPanel x:Name="CalendarList"/>
+                            <TextBlock Text="Private calendar link" Foreground="{StaticResource Muted}" Margin="0,10,0,5"/>
+                            <DockPanel>
+                                <Button x:Name="CalendarAdd" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Add" Height="37" Margin="8,0,0,0" Click="CalendarAdd_Click" AutomationProperties.Name="Add calendar"/>
+                                <PasswordBox x:Name="CalendarBox" Height="37" Style="{StaticResource SecretField}" KeyDown="CalendarBox_KeyDown" AutomationProperties.Name="Calendar link box"/>
+                            </DockPanel>
+                            <TextBlock x:Name="CalendarStatus" Foreground="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Where is the link in Google Calendar?" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <TextBlock TextWrapping="Wrap" LineHeight="22">
+                                1.  <Hyperlink Click="GoogleCalendar_Click">Open Google Calendar settings</Hyperlink> on a computer.<LineBreak/>
+                                2.  On the left, under "Settings for my calendars", choose your calendar.<LineBreak/>
+                                3.  Copy "Secret address in iCal format" and paste it above.
+                            </TextBlock>
+                            <TextBlock Foreground="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0" Text="Outlook and iCloud have a similar iCal (ICS) link. Anyone with the link can read your calendar, so do not share it."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Remind me before an event" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <WrapPanel x:Name="RemindChoices"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
+                <StackPanel Margin="24,20,24,20">
+                    <TextBlock Text="Shortcuts" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="These work in every app." Style="{StaticResource PageHelp}"/>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel x:Name="ShortcutList"/>
+                    </Border>
+                    <TextBlock x:Name="ShortcutStatus" Foreground="{StaticResource Orange}" TextWrapping="Wrap" Margin="4,2,0,10"/>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="While the island is open" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <TextBlock Foreground="{StaticResource Muted}" LineHeight="22" Text="Ctrl+Tab   next view&#x0a;Ctrl+N   new chat&#x0a;Esc   close"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
         </Grid>
-        <TextBlock Text="Shortcuts" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
-        <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-            <TextBlock Text="Open the island" VerticalAlignment="Center"/>
-            <ComboBox x:Name="HotkeyBox" Grid.Column="1" Padding="8,5" Margin="0,0,0,6" AutomationProperties.Name="Shortcut to open the island"/>
-            <TextBlock Grid.Row="1" Text="Ask about selected text" VerticalAlignment="Center"/>
-            <ComboBox x:Name="SelectionBox" Grid.Row="1" Grid.Column="1" Padding="8,5" Margin="0,0,0,6" AutomationProperties.Name="Shortcut to ask about selected text"/>
-            <TextBlock Grid.Row="2" Text="Ask about the screen" VerticalAlignment="Center"/>
-            <ComboBox x:Name="ScreenshotBox" Grid.Row="2" Grid.Column="1" Padding="8,5" AutomationProperties.Name="Shortcut to ask about the screen"/>
-        </Grid>
-        <TextBlock Foreground="#5F5F64" FontSize="12" TextWrapping="Wrap" Margin="0,16,0,0"
-                   Text="API keys and calendar links are encrypted on this PC for your Windows account."/>
-        </StackPanel>
-        </ScrollViewer>
-    </DockPanel>
+    </Grid>
 </Window>

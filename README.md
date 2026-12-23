@@ -1,28 +1,29 @@
 # Dynamic Island for Windows
 
 A small black pill at the top centre of the screen. It shows the time, the song that is playing
-and a running timer, opens into an AI chat, and tells you when an answer is ready.
+a running timer and your next event. Point at it for a quick look, or click it to open Home, Chat, Calendar, Timer and Files.
 
 ## Use
 
 1. Run `dist\DynamicIsland.exe` (no install needed).
-2. Click the pill, open **Settings**, enter an API key for Claude, ChatGPT and/or Gemini, and press **Load models** to test it.
+2. Click the pill, open **Settings**, enter an API key for Claude, ChatGPT and/or Gemini, and press **Connect**, which also tests it.
    Gemini has a free tier (Google may use what you send on it to improve its products).
    Or choose **Ollama**: it is free, needs no key, and runs on this PC. [Ollama](https://ollama.com/) must be installed with at least one model.
 3. Press **Ctrl+Alt+D** (can be changed in Settings) or click the pill, type, and press Enter.
 
-- Shift+Enter makes a new line. Esc, or clicking elsewhere, closes the island; an answer in progress carries on.
+- Whatever view is open, just type to ask. The button left of the question chooses which AI answers.
+- Shift+Enter makes a new line, Ctrl+Tab goes to the next view, Ctrl+N starts a new chat. Esc, or clicking elsewhere, closes the island; an answer in progress carries on.
 - You can switch between Claude, ChatGPT, Gemini and Ollama in the middle of a chat. The new one sees the conversation so far.
 - **Selected text:** select text in any app and press **Ctrl+Alt+S**, then choose Summarize, Translate, Fix writing or Explain, or type a question.
   The island asks the app to copy (Ctrl+Insert) and then puts your clipboard back; Windows clipboard history, if on, may keep the text.
 - **Screenshot:** press **Ctrl+Alt+A** or the camera button and drag around part of the screen. The picture is sent only when you press Send or an action.
 - Text and pictures go to the AI service you have chosen. With a local Ollama model they stay on this PC.
 - **Calendar:** add a private iCal link in Settings (Google: "Secret address in iCal format"). The island shows the next event, reminds you before it starts,
-  has a **Join** button for Meet, Zoom, Teams and Webex, and **Ask** lets the AI look at your next 14 days. It can read the calendar but not change it.
-- **Files:** drop files on the pill to keep them at hand, then drag them out to copy them somewhere, or press **Ask** to have the AI read one.
+  has a **Join** button for Meet, Zoom, Teams and Webex, and **My day**, **This week** and **Free time** let the AI look at your next 14 days. It can read the calendar but not change it.
+- **Files:** drop files on the pill to keep them at hand, then drag them out to copy them somewhere, or press **Ask AI** to have the AI read one.
   It reads text, PDF, Word, PowerPoint and pictures. The shelf only remembers where files are, and is emptied when the app closes.
 - **Music:** previous, play/pause and next work for any app that reports to Windows, such as Spotify or YouTube in a browser.
-- **Timer:** choose 5, 10 or 25 minutes or type your own. An alarm sounds for up to 20 seconds, or until you open the island.
+- **Timer:** choose a length, drag around the ring, or type the minutes. An alarm sounds for up to 20 seconds, or until you open the island.
 - The pill hides while a game, video or presentation is full screen.
 - Exit from the tray icon.
 

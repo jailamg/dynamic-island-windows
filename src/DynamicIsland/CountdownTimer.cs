@@ -10,6 +10,9 @@ public sealed class CountdownTimer(Func<long>? milliseconds = null)
 
     public TimerState State { get; private set; }
 
+    /// <summary>The full length, with any time that was added.</summary>
+    public TimeSpan Length { get; private set; }
+
     public TimeSpan Remaining => TimeSpan.FromMilliseconds(State switch
     {
         TimerState.Running => Math.Max(0, _end - _now()),
@@ -19,7 +22,13 @@ public sealed class CountdownTimer(Func<long>? milliseconds = null)
 
     public void Start(TimeSpan length)
     {
-        _end = _now() + (long)length.TotalMilliseconds;
+        Length = length;
+        Run((long)length.TotalMilliseconds);
+    }
+
+    private void Run(long left)
+    {
+        _end = _now() + left;
         State = TimerState.Running;
     }
 
@@ -32,11 +41,12 @@ public sealed class CountdownTimer(Func<long>? milliseconds = null)
 
     public void Resume()
     {
-        if (State == TimerState.Paused) Start(TimeSpan.FromMilliseconds(_left));
+        if (State == TimerState.Paused) Run(_left);
     }
 
     public void Add(TimeSpan extra)
     {
+        Length += extra;
         if (State == TimerState.Running) _end += (long)extra.TotalMilliseconds;
         else if (State == TimerState.Paused) _left += (long)extra.TotalMilliseconds;
     }
