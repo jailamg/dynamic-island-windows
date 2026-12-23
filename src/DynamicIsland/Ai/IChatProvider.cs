@@ -1,0 +1,50 @@
+namespace DynamicIsland.Ai;
+
+/// <summary>One message in the conversation. The history is shared, so the user can switch model mid-chat.</summary>
+public sealed record ChatTurn(bool FromUser, string Text);
+
+/// <summary>An AI service the island can talk to. Add a new one by implementing this and listing it in <see cref="Providers"/>.</summary>
+public interface IChatProvider
+{
+    string Id { get; }
+    string Name { get; }
+    string DefaultModel { get; }
+
+    /// <summary>Streams a reply, calling <paramref name="onText"/> for each piece. Throws <see cref="ChatException"/> on failure.</summary>
+    Task StreamAsync(string apiKey, string model, IReadOnlyList<ChatTurn> history, Action<string> onText, CancellationToken ct);
+
+    Task<IReadOnlyList<string>> ListModelsAsync(string apiKey, CancellationToken ct);
+}
+
+/// <summary>A failure with a message that can be shown to the user as it is.</summary>
+public sealed class ChatException(string message, bool keepPartial = false) : Exception(message)
+{
+    /// <summary>True when the text received so far is still a usable reply (for example, cut off by the length limit).</summary>
+    public bool KeepPartial { get; } = keepPartial;
+}
+
+public static class Prompt
+{
+    public const string System =
+        "You are a quick assistant inside a small pop-up on the user's Windows desktop. " +
+        "Answer in the language the user writes in. Be brief and direct. " +
+        "Write plain text: the pop-up does not render Markdown.";
+
+    public const int MaxTokens = 32000;
+}
+
+public static class Providers
+{
+    public static IReadOnlyList<IChatProvider> All { get; } = Create();
+
+    private static IChatProvider[] Create()
+    {
+        string? claudeUrl = null, openAiUrl = null;
+#if DEBUG
+        // Lets a debug build talk to tests/FakeAi. Not in the released exe.
+        claudeUrl = Environment.GetEnvironmentVariable("ISLAND_CLAUDE_URL");
+        openAiUrl = Environment.GetEnvironmentVariable("ISLAND_OPENAI_URL");
+#endif
+        return [new ClaudeProvider(claudeUrl), new OpenAiProvider(openAiUrl)];
+    }
+}
