@@ -56,6 +56,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <DockPanel>
@@ -115,10 +116,27 @@
                     <StackPanel x:Name="Messages" Margin="2,0,8,0"/>
                 </ScrollViewer>
 
-                <Border Grid.Row="4" Background="{StaticResource Raised}" CornerRadius="18" Margin="0,10,0,0" Padding="14,4,5,4">
+                <!-- Selected text or a screenshot waiting to be sent -->
+                <StackPanel x:Name="AttachRow" Grid.Row="4" Height="78" Margin="2,10,0,0" Visibility="Collapsed">
+                    <DockPanel Height="44">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Remove" Click="AttachRemove_Click" VerticalAlignment="Center"/>
+                        <Border x:Name="AttachPicture" DockPanel.Dock="Left" Width="70" Height="44" CornerRadius="9" Margin="0,0,11,0" BorderThickness="1" BorderBrush="#3A3A3C">
+                            <Border.Background><ImageBrush x:Name="AttachImage" Stretch="UniformToFill"/></Border.Background>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="AttachTitle" Foreground="{StaticResource Text}" FontSize="13" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="AttachDetail" Foreground="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <StackPanel x:Name="AttachActions" Orientation="Horizontal" Height="28" Margin="0,6,0,0"/>
+                </StackPanel>
+
+                <Border Grid.Row="5" Background="{StaticResource Raised}" CornerRadius="18" Margin="0,10,0,0" Padding="14,4,5,4">
                     <DockPanel>
                         <Button x:Name="Send" DockPanel.Dock="Right" VerticalAlignment="Bottom" Style="{StaticResource FlatButton}"
-                                Content="Send" Foreground="Black" Background="#F5F5F7" FontWeight="SemiBold" Click="Send_Click"/>
+                                Content="Send" Margin="4,0,0,0" Foreground="Black" Background="#F5F5F7" FontWeight="SemiBold" Click="Send_Click"/>
+                        <Button x:Name="Shot" DockPanel.Dock="Right" VerticalAlignment="Bottom" Style="{StaticResource IconButton}" Content="&#xE722;" Padding="8,5"
+                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Click="Screenshot_Click" AutomationProperties.Name="Screenshot" ToolTip="Ask about part of the screen"/>
                         <Grid>
                             <TextBlock x:Name="Hint" Foreground="{StaticResource Muted}" FontSize="14" VerticalAlignment="Center" Margin="2,0" IsHitTestVisible="False"/>
                             <TextBox x:Name="Input" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Text}" CaretBrush="White"

@@ -5,8 +5,17 @@
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Background="#FAFAFA">
     <StackPanel Margin="22,18,22,20">
         <StackPanel x:Name="ProviderList"/>
-        <TextBlock Text="Shortcut to open the island" FontWeight="SemiBold" Margin="0,2,0,5"/>
-        <ComboBox x:Name="HotkeyBox" Width="190" HorizontalAlignment="Left" Padding="8,5" AutomationProperties.Name="Shortcut"/>
+        <TextBlock Text="Shortcuts" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock Text="Open the island" VerticalAlignment="Center"/>
+            <ComboBox x:Name="HotkeyBox" Grid.Column="1" Padding="8,5" Margin="0,0,0,6" AutomationProperties.Name="Shortcut to open the island"/>
+            <TextBlock Grid.Row="1" Text="Ask about selected text" VerticalAlignment="Center"/>
+            <ComboBox x:Name="SelectionBox" Grid.Row="1" Grid.Column="1" Padding="8,5" Margin="0,0,0,6" AutomationProperties.Name="Shortcut to ask about selected text"/>
+            <TextBlock Grid.Row="2" Text="Ask about the screen" VerticalAlignment="Center"/>
+            <ComboBox x:Name="ScreenshotBox" Grid.Row="2" Grid.Column="1" Padding="8,5" AutomationProperties.Name="Shortcut to ask about the screen"/>
+        </Grid>
         <TextBlock Foreground="#5F5F64" FontSize="12" TextWrapping="Wrap" Margin="0,16,0,0"
                    Text="API keys are encrypted on this PC for your Windows account. Claude and ChatGPT charge your API account for what you use. Ollama runs on this PC and is free."/>
         <TextBlock x:Name="ErrorText" Foreground="#B3261E" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>

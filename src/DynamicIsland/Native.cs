@@ -4,7 +4,7 @@ namespace DynamicIsland;
 
 public static class Hotkeys
 {
-    public const string Default = "Ctrl+Alt+D";
+    public const string Default = "Ctrl+Alt+D", Off = "Off";
     private const uint Alt = 1, Ctrl = 2, Shift = 4, NoRepeat = 0x4000;
 
     public static IReadOnlyDictionary<string, (uint Modifiers, uint Key)> All { get; } = new Dictionary<string, (uint, uint)>
@@ -13,6 +13,10 @@ public static class Hotkeys
         ["Ctrl+Alt+I"] = (Ctrl | Alt | NoRepeat, 0x49),
         ["Ctrl+Shift+Space"] = (Ctrl | Shift | NoRepeat, 0x20),
         ["Alt+Space"] = (Alt | NoRepeat, 0x20),
+        ["Ctrl+Alt+S"] = (Ctrl | Alt | NoRepeat, 0x53),
+        ["Ctrl+Alt+A"] = (Ctrl | Alt | NoRepeat, 0x41),
+        ["Ctrl+Alt+Q"] = (Ctrl | Alt | NoRepeat, 0x51),
+        ["Ctrl+Alt+X"] = (Ctrl | Alt | NoRepeat, 0x58),
     };
 }
 
@@ -34,6 +38,35 @@ internal static partial class Native
 
     [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static partial nint SetWindowLongPtr(nint hwnd, int index, nint value);
+
+    [LibraryImport("user32.dll")]
+    private static partial short GetAsyncKeyState(int key);
+
+    [LibraryImport("user32.dll")]
+    private static partial void keybd_event(byte key, byte scan, uint flags, nuint extra);
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetClipboardSequenceNumber();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
+
+    public static void PlaceWindow(nint hwnd, int x, int y, int width, int height) => SetWindowPos(hwnd, -1, x, y, width, height, 0);
+
+    /// <summary>Shift, Ctrl, Alt or a Windows key is held.</summary>
+    public static bool ModifierKeyDown() => new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(k => GetAsyncKeyState(k) < 0);
+
+    /// <summary>Copies in nearly every app. Unlike Ctrl+C, it cannot stop a command running in a terminal.</summary>
+    public static void SendCtrlInsert()
+    {
+        const byte ctrl = 0x11, insert = 0x2D;
+        const uint extended = 1, up = 2;
+        keybd_event(ctrl, 0, 0, 0);
+        keybd_event(insert, 0, extended, 0);
+        keybd_event(insert, 0, extended | up, 0);
+        keybd_event(ctrl, 0, up, 0);
+    }
 
     [LibraryImport("shell32.dll")]
     private static partial int SHQueryUserNotificationState(out int state);

@@ -2,6 +2,7 @@
 //   dotnet run          runs the checks
 //   dotnet run -- player plays two silent test tracks, to try the media controls
 //   dotnet run -- media  checks the media controls on those tracks, without opening a window
+//   dotnet run -- clipboard  checks that the clipboard is put back (it uses the real one, then restores it)
 //   dotnet run -- serve keeps the server running for a debug build of the app (see README)
 // The last user message picks the behaviour: "refuse", "cut", "drop", "slow", otherwise a normal answer.
 // The key "bad" is rejected, "limit" gets a 429, "broke" gets OpenAI's no-credit error.
@@ -15,6 +16,15 @@ using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Storage.Streams;
 
+if (args.Contains("clipboard"))
+{
+    var result = 1;
+    var sta = new Thread(() => result = CheckClipboard());
+    sta.SetApartmentState(ApartmentState.STA);
+    sta.Start();
+    sta.Join();
+    return result;
+}
 if (args.Contains("media")) return await CheckMediaAsync();
 if (args.Contains("player")) { await PlayAsync(); return 0; }
 
@@ -58,6 +68,32 @@ foreach (var p in new[] { claude, openai, ollama })
 Report(ollama, "picks the SEA-LION model", JsonDocument.Parse(lastBody).RootElement.GetProperty("model").GetString() == "x/SEA-LION:latest");
 await Check(ollama, "error partway", "ok", "fail", error: "out of memory");
 await Check(new OllamaProvider("http://localhost:5598"), "not running", "ok", "hello", error: "is not running");
+
+// Pictures: each service has its own format
+var picture = new ImageAttachment([1, 2, 3], "image/jpeg");
+foreach (var (p, wanted) in new[]
+{
+    (claude, """{"content":[{"source":{"data":"AQID","media_type":"image/jpeg","type":"base64"},"type":"image"},{"text":"what is this","type":"text"}]}"""),
+    (openai, """{"content":[{"type":"input_text","text":"what is this"},{"type":"input_image","image_url":"data:image/jpeg;base64,AQID"}]}"""),
+    (ollama, """{"content":"what is this","images":["AQID"]}"""),
+})
+{
+    await p.StreamAsync("ok", p.DefaultModel, [new(true, "what is this", picture)], _ => { }, default);
+    var sentPicture = SortKeys(lastBody).Contains(SortKeys(wanted)[1..^1]);
+    Report(p, "sends a picture", sentPicture, sentPicture ? null : lastBody);
+}
+await Check(ollama, "text too long", "ok", new string('a', 20_000), error: "too long for Ollama");
+
+// Cutting out part of the screen
+var pixels = new byte[4000 * 1000 * 4];
+for (var y = 0; y < 1000; y++) for (var x = 0; x < 4000; x++) pixels[(y * 4000 + x) * 4 + 2] = (byte)(x >= 1000 && x < 1100 && y >= 500 && y < 550 ? 255 : 0);
+var screen = System.Windows.Media.Imaging.BitmapSource.Create(4000, 1000, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, pixels, 16000);
+var cut = Decode(ScreenshotWindow.Encode(screen, new System.Windows.Rect(0.25, 0.5, 0.025, 0.05)));
+var red = new byte[cut.PixelWidth * cut.PixelHeight * 4];
+new System.Windows.Media.Imaging.FormatConvertedBitmap(cut, System.Windows.Media.PixelFormats.Bgr32, null, 0).CopyPixels(red, cut.PixelWidth * 4, 0);
+Test("screenshot cut is exact", cut.PixelWidth == 100 && cut.PixelHeight == 50 && Enumerable.Range(0, 5000).All(i => red[i * 4 + 2] == 255));
+var whole = Decode(ScreenshotWindow.Encode(screen, new System.Windows.Rect(0, 0, 1, 1)));
+Test("large screenshot is made smaller", whole.PixelWidth == 2000 && whole.PixelHeight == 500);
 
 // Timer, with a clock the test controls
 var clock = 0L;
@@ -103,7 +139,65 @@ async Task Check(IChatProvider p, string name, string key, string message, strin
 void Test(string name, bool ok)
 {
     if (!ok) failed++;
-    Console.WriteLine($"{(ok ? "ok  " : "FAIL")} Timer: {name}");
+    Console.WriteLine($"{(ok ? "ok  " : "FAIL")} App: {name}");
+}
+
+static System.Windows.Media.Imaging.BitmapSource Decode(ImageAttachment image) =>
+    System.Windows.Media.Imaging.BitmapFrame.Create(new MemoryStream(image.Data), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+
+// The order of JSON fields does not matter to the services, so it must not matter here.
+static string SortKeys(string json)
+{
+    using var doc = JsonDocument.Parse(json);
+    return Write(doc.RootElement);
+    static string Write(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.Object => "{" + string.Join(",", e.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal).Select(p => $"\"{p.Name}\":{Write(p.Value)}")) + "}",
+        JsonValueKind.Array => "[" + string.Join(",", e.EnumerateArray().Select(Write)) + "]",
+        _ => e.GetRawText(),
+    };
+}
+
+static int CheckClipboard()
+{
+    var bad = 0;
+    var users = SelectedText.Retry(SelectedText.Snapshot).GetAwaiter().GetResult();
+    try
+    {
+        void RoundTrip(string name, Action<System.Windows.DataObject> fill, Func<bool> same)
+        {
+            var data = new System.Windows.DataObject();
+            fill(data);
+            T? Try<T>(Func<T?> work) where T : class => SelectedText.Retry(work).GetAwaiter().GetResult();
+            Try(() => { System.Windows.Clipboard.SetDataObject(data, true); return ""; });
+            var before = Try(SelectedText.Snapshot);
+            Try(() => { System.Windows.Clipboard.SetText("selected text"); return ""; });
+            Try(() => { SelectedText.Restore(before); return ""; });
+            var ok = Try(() => same() ? "same" : null) is not null;
+            if (!ok) bad++;
+            Console.WriteLine($"{(ok ? "ok  " : "FAIL")} Clipboard: {name}");
+        }
+
+        const string html = "Version:0.9\r\nStartHTML:0\r\n<b>tebal é</b>";
+        RoundTrip("text and HTML", d => { d.SetText("tebal é"); d.SetData(System.Windows.DataFormats.Html, html); },
+            () => System.Windows.Clipboard.GetText() == "tebal é" && (string)System.Windows.Clipboard.GetData(System.Windows.DataFormats.Html) == html);
+
+        var file = Environment.ProcessPath!;
+        RoundTrip("files", d => d.SetFileDropList([file]), () => System.Windows.Clipboard.GetFileDropList() is { Count: 1 } l && l[0] == file);
+
+        var pixels = Enumerable.Range(0, 40 * 30 * 4).Select(i => (byte)(i % 4 == 3 ? 255 : i * 7)).ToArray();
+        var picture = System.Windows.Media.Imaging.BitmapSource.Create(40, 30, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, pixels, 160);
+        RoundTrip("picture", d => d.SetImage(picture), () =>
+        {
+            if (System.Windows.Clipboard.GetImage() is not { PixelWidth: 40, PixelHeight: 30 } back) return false;
+            var got = new byte[pixels.Length];
+            new System.Windows.Media.Imaging.FormatConvertedBitmap(back, System.Windows.Media.PixelFormats.Bgr32, null, 0).CopyPixels(got, 160, 0);
+            return Enumerable.Range(0, got.Length).All(i => i % 4 == 3 || got[i] == pixels[i]);
+        });
+    }
+    catch (Exception e) { bad++; Console.WriteLine($"FAIL Clipboard: {e.Message}"); } // caught, so that the user's clipboard is always put back
+    SelectedText.Retry(() => { SelectedText.Restore(users); return ""; }).GetAwaiter().GetResult();
+    return bad;
 }
 
 static async Task<int> CheckMediaAsync()
@@ -201,7 +295,7 @@ void Handle(HttpListenerContext c)
 
         var body = lastBody = new StreamReader(c.Request.InputStream).ReadToEnd();
         using var doc = JsonDocument.Parse(body);
-        var message = doc.RootElement.GetProperty(isClaude ? "messages" : "input").EnumerateArray().Last().GetProperty("content").GetString();
+        var message = doc.RootElement.GetProperty(isClaude ? "messages" : "input").EnumerateArray().Last().GetProperty("content") is { ValueKind: JsonValueKind.String } plain ? plain.GetString() : "picture";
         c.Response.ContentType = "text/event-stream";
         c.Response.SendChunked = true;
 

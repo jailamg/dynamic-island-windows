@@ -33,7 +33,7 @@ public sealed class ClaudeProvider(string? baseUrl = null) : IChatProvider
                 MaxTokens = Prompt.MaxTokens,
                 System = Prompt.System,
                 Messages = history.Select(t => t.FromUser
-                    ? (BetaMessageParam)new BetaUserMessageParam { Content = t.Text }
+                    ? (BetaMessageParam)UserMessage(t)
                     : new BetaAssistantMessageParam { Content = t.Text }).ToList(),
             };
             if (FallbackModels.Contains(model))
@@ -58,6 +58,18 @@ public sealed class ClaudeProvider(string? baseUrl = null) : IChatProvider
                     throw new ChatException("The connection to Claude ended early, so the answer may be incomplete.", keepPartial: true);
             }
         });
+
+    private static BetaUserMessageParam UserMessage(ChatTurn t) => t.Image is not { } image ? new() { Content = t.Text } : new()
+    {
+        Content = new List<BetaContentBlockParam>
+        {
+            new BetaImageBlockParam
+            {
+                Source = new BetaBase64ImageSource { Data = image.Base64, MediaType = image.Type == "image/jpeg" ? MediaType.ImageJpeg : MediaType.ImagePng },
+            },
+            new BetaTextBlockParam { Text = t.Text },
+        },
+    };
 
     public async Task<IReadOnlyList<string>> ListModelsAsync(string apiKey, CancellationToken ct)
     {

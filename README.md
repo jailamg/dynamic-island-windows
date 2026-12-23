@@ -12,6 +12,10 @@ and a running timer, opens into an AI chat, and tells you when an answer is read
 
 - Shift+Enter makes a new line. Esc, or clicking elsewhere, closes the island; an answer in progress carries on.
 - You can switch between Claude, ChatGPT and Ollama in the middle of a chat. The new one sees the conversation so far.
+- **Selected text:** select text in any app and press **Ctrl+Alt+S**, then choose Summarize, Translate, Fix writing or Explain, or type a question.
+  The island asks the app to copy (Ctrl+Insert) and then puts your clipboard back; Windows clipboard history, if on, may keep the text.
+- **Screenshot:** press **Ctrl+Alt+A** or the camera button and drag around part of the screen. The picture is sent only when you press Send or an action.
+- Text and pictures go to the AI service you have chosen. With a local Ollama model they stay on this PC.
 - **Music:** previous, play/pause and next work for any app that reports to Windows, such as Spotify or YouTube in a browser.
 - **Timer:** choose 5, 10 or 25 minutes or type your own. An alarm sounds for up to 20 seconds, or until you open the island.
 - The pill hides while a game, video or presentation is full screen.
@@ -41,5 +45,5 @@ To try the app without keys, run `dotnet run --project tests/FakeAi -- serve`, s
 ## Next
 
 - Gemini
-- v0.3: ask about selected text or a screenshot, file shelf
+- File shelf
 - Later: voice, side-by-side answers, calendar and prayer times
