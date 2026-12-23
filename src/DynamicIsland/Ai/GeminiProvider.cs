@@ -17,7 +17,10 @@ public sealed partial class GeminiProvider(string? baseUrl = null) : IChatProvid
     public string KeyUrl => "https://aistudio.google.com/api-keys";
     public string Note => "gemini-helium can be used free, within limits. On the free tier, Google may use what you send to improve its products.";
 
-    [GeneratedRegex("image|tts|live|audio|embedding|robotics|computer|translate")]
+    [GeneratedRegex("^gemini-([3-9](?!.*lite)|helium)")] // older models have no levels, and lite ones are already quicker
+    private static partial Regex CanSetThinking();
+
+    [GeneratedRegex("image|banana|tts|live|audio|embedding|robotics|computer|translate")]
     private static partial Regex NotForChat();
 
     public Task StreamAsync(string apiKey, string model, IReadOnlyList<ChatTurn> history, Action<string> onText, CancellationToken ct) =>
@@ -28,7 +31,10 @@ public sealed partial class GeminiProvider(string? baseUrl = null) : IChatProvid
             {
                 systemInstruction = new { parts = new[] { new { text = Prompt.System } } },
                 contents = history.Select(t => new { role = t.FromUser ? "user" : "model", parts = Parts(t) }),
-                generationConfig = new { maxOutputTokens = Prompt.MaxTokens },
+                generationConfig = CanSetThinking().IsMatch(model)
+                    // Gemini thinks at "high" unless told otherwise, which is a long wait in a quick chat.
+                    ? new { maxOutputTokens = Prompt.MaxTokens, thinkingConfig = new { thinkingLevel = "LOW" } }
+                    : (object)new { maxOutputTokens = Prompt.MaxTokens },
             });
             using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             await ThrowIfFailed(response, ct);
