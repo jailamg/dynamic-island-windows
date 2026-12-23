@@ -10,7 +10,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        _single = new Mutex(true, @"Local\DynamicIsland.App", out var first);
+#if DEBUG
+        const string name = @"Local\DynamicIsland.Debug"; // can run beside the released app
+#else
+        const string name = @"Local\DynamicIsland.App";
+#endif
+        _single = new Mutex(true, name, out var first);
         if (!first) { Shutdown(); return; }
 
         var island = new IslandWindow(Settings.Load());

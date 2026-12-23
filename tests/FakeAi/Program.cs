@@ -1,4 +1,4 @@
-// A local stand-in for the Claude and OpenAI APIs, so the app can be tested without keys or cost.
+// A local stand-in for the Claude, OpenAI and Ollama APIs, so the app can be tested without keys or cost.
 //   dotnet run          runs the checks
 //   dotnet run -- serve keeps the server running for a debug build of the app (see README)
 // The last user message picks the behaviour: "refuse", "cut", "drop", "slow", otherwise a normal answer.
@@ -22,15 +22,15 @@ if (args.Contains("serve"))
 }
 
 var failed = 0;
-IChatProvider claude = new ClaudeProvider(Url), openai = new OpenAiProvider(Url + "/v1");
-foreach (var p in new[] { claude, openai })
+IChatProvider claude = new ClaudeProvider(Url), openai = new OpenAiProvider(Url + "/v1"), ollama = new OllamaProvider(Url);
+foreach (var p in new[] { claude, openai, ollama })
 {
     await Check(p, "normal answer", "ok", "hello", text: "Hello from the fake server.");
     await Check(p, "cut off keeps text", "ok", "cut", text: "Hello from the fake server.", error: "cut off", keep: true);
     await Check(p, "lost connection", "ok", "drop", text: "Hello from the fake server.", error: "ended early", keep: true);
-    await Check(p, "bad key", "bad", "hello", error: "did not accept the API key");
-    await Check(p, "rate limit", "limit", "hello", error: "limit was reached");
-    Report(p, "lists chat models", (await p.ListModelsAsync("ok", default)).Contains(p.DefaultModel));
+    if (p.NeedsKey) await Check(p, "bad key", "bad", "hello", error: "did not accept the API key");
+    if (p.NeedsKey) await Check(p, "rate limit", "limit", "hello", error: "limit was reached");
+    Report(p, "lists chat models", await p.ListModelsAsync("ok", default) is var models && (p == ollama ? models.SequenceEqual(["first", "x/SEA-LION:latest"]) : models.Contains(p.DefaultModel)));
 
     // Stop button
     using var stop = new CancellationTokenSource();
@@ -41,10 +41,13 @@ foreach (var p in new[] { claude, openai })
     // Shared history reaches the service in order
     await p.StreamAsync("ok", p.DefaultModel, [new(true, "one"), new(false, "two"), new(true, "three")], _ => { }, default);
     using var sent = JsonDocument.Parse(lastBody);
-    var turns = sent.RootElement.GetProperty(p.Id == "claude" ? "messages" : "input").EnumerateArray()
+    var turns = sent.RootElement.GetProperty(p == openai ? "input" : "messages").EnumerateArray()
         .Select(m => m.GetProperty("role").GetString() + ":" + m.GetProperty("content").GetString());
-    Report(p, "history", string.Join(",", turns) == "user:one,assistant:two,user:three");
+    Report(p, "history", string.Join(",", turns.Where(t => !t.StartsWith("system:"))) == "user:one,assistant:two,user:three");
 }
+Report(ollama, "picks the SEA-LION model", JsonDocument.Parse(lastBody).RootElement.GetProperty("model").GetString() == "x/SEA-LION:latest");
+await Check(ollama, "error partway", "ok", "fail", error: "out of memory");
+await Check(new OllamaProvider("http://localhost:5598"), "not running", "ok", "hello", error: "is not running");
 await Check(claude, "refusal", "ok", "refuse", error: "declined");
 await Check(openai, "no credit", "broke", "hello", error: "no API credit");
 await Check(new OpenAiProvider("http://localhost:5598"), "server down", "ok", "hello", error: "Could not reach");
@@ -82,6 +85,7 @@ void Handle(HttpListenerContext c)
     try
     {
         var path = c.Request.Url!.AbsolutePath;
+        if (path.StartsWith("/api/")) { Ollama(c, path); return; }
         var isClaude = c.Request.Headers["anthropic-version"] is not null;
         var key = c.Request.Headers["Authorization"]!["Bearer ".Length..];
         if (key == "bad") { Json(c, 401, """{"type":"error","error":{"type":"authentication_error","message":"bad key"}}"""); return; }
@@ -137,6 +141,25 @@ void Handle(HttpListenerContext c)
     }
     catch (Exception e) when (e is HttpListenerException or IOException or ObjectDisposedException) { /* the client went away */ }
     catch (Exception e) { Console.WriteLine($"Fake server error: {e}"); c.Response.Abort(); }
+}
+
+void Ollama(HttpListenerContext c, string path)
+{
+    if (path == "/api/tags")
+    {
+        Json(c, 200, """{"models":[{"name":"first"},{"name":"embed","capabilities":["embedding"]},{"name":"x/SEA-LION:latest","capabilities":["completion"]}]}""");
+        return;
+    }
+    var body = lastBody = new StreamReader(c.Request.InputStream).ReadToEnd();
+    using var doc = JsonDocument.Parse(body);
+    var message = doc.RootElement.GetProperty("messages").EnumerateArray().Last().GetProperty("content").GetString();
+    c.Response.SendChunked = true;
+    void Line(object data) { c.Response.OutputStream.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(data) + "\n")); c.Response.OutputStream.Flush(); }
+    string[] words = message == "slow" ? Enumerable.Range(1, 60).Select(i => $"word{i} ").ToArray() : ["Hello ", "from ", "the ", "fake ", "server."];
+    foreach (var w in words) { Line(new { message = new { role = "assistant", content = w }, done = false }); Thread.Sleep(args.Contains("serve") || message == "slow" ? 120 : 5); }
+    if (message == "fail") Line(new { error = "out of memory" });
+    else if (message != "drop") Line(new { message = new { role = "assistant", content = "" }, done = true, done_reason = message == "cut" ? "length" : "stop" });
+    c.Response.Close();
 }
 
 static void Json(HttpListenerContext c, int status, string body)
