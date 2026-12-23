@@ -66,8 +66,8 @@ public partial class IslandWindow : Window
         PreviewTextInput += OnType;
 
         // A short wait, so the mouse can pass on its way to a browser tab.
-        Island.MouseEnter += (_, _) => { if (!_open) { ShapePill(200); Hover(300); } };
-        Island.MouseLeave += (_, _) => { if (!_open) { ShapePill(200); Hover(200); } };
+        Island.MouseEnter += (_, _) => { if (!_open) { ShapePill(); if (!_peeking) Island.Swell(true); Hover(240); } };
+        Island.MouseLeave += (_, _) => { if (!_open) { Island.Swell(false); ShapePill(); Hover(160); } };
         _hover.Tick += (_, _) => { _hover.Stop(); ShowPeek(Island.IsMouseOver); };
     }
 
@@ -172,7 +172,7 @@ public partial class IslandWindow : Window
         if (_peeking) { FillPeek(); return; }
         if (news) Motion.Enter(PillContent, 0, 7, 300);
         // Runs every tick, so move only when the size really changes.
-        if (Math.Abs(PillSize().Width - _shape.Width) > 1) ShapePill(520);
+        if (Math.Abs(PillSize().Width - _shape.Width) > 1) ShapePill();
     }
 
     private Size PillSize()
@@ -182,9 +182,9 @@ public partial class IslandWindow : Window
         return Island.IsMouseOver ? new Size(width + 14, 38) : new Size(width, 34);
     }
 
-    private void ShapePill(int ms)
+    private void ShapePill()
     {
-        if (!_peeking) Shape(PillSize(), Island.IsMouseOver ? 19 : 17, ms, Motion.Bouncy);
+        if (!_peeking) Shape(PillSize(), Island.IsMouseOver ? 19 : 17, Island.Current.Height > 60 ? 0.3 : 0.6); // on the way back it must not get thinner than its text
     }
 
     private void Hover(int wait)
@@ -198,17 +198,25 @@ public partial class IslandWindow : Window
     {
         if (_open || show == _peeking || (show && (_capturing || _dropHint || _settingsWindow is not null))) return;
         _peeking = show;
-        Pill.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-        Peek.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        // Both stay in place and fade across each other, so the drop is never empty.
+        Pill.IsHitTestVisible = !show;
+        Peek.IsHitTestVisible = show;
+        Peek.Visibility = Visibility.Visible;
         if (show)
         {
+            Motion.To(PillContent, OpacityProperty, 0, 110);
+            Peek.BeginAnimation(OpacityProperty, null);
+            Peek.Opacity = 1;
             FillPeek();
-            Motion.Enter(Peek, 0, -8, 320, 40);
+            Island.Release();
+            // The rows come down with the water, one after the other.
+            for (var i = 0; i < PeekRows.Children.Count; i++) Motion.Enter(PeekRows.Children[i], 0, -16, 460, 50 + 45 * i);
         }
         else
         {
-            Motion.Enter(PillContent, 0, 5, 260, 60);
-            ShapePill(420);
+            Motion.To(Peek, OpacityProperty, 0, 110);
+            Motion.Enter(PillContent, 0, 6, 320, 70);
+            ShapePill();
         }
     }
 
@@ -229,7 +237,7 @@ public partial class IslandWindow : Window
         Peek.Measure(new Size(PeekWidth, double.PositiveInfinity));
         var size = new Size(PeekWidth, Math.Ceiling(Peek.DesiredSize.Height) + 2);
         Peek.InvalidateMeasure();
-        if (Math.Abs(size.Height - _shape.Height) > 1 || size.Width != _shape.Width) Shape(size, 28, 560, Motion.Bouncy);
+        if (Math.Abs(size.Height - _shape.Height) > 1 || size.Width != _shape.Width) Shape(size, 28, 0.62, 170);
     }
 
     private static string LongDate(DateTime day) => day.ToString("dddd, d MMMM", System.Globalization.CultureInfo.InvariantCulture);
@@ -254,6 +262,7 @@ public partial class IslandWindow : Window
         _reminding = null;
         StopAlarm();
         Island.Visibility = Visibility.Visible;
+        Island.Swell(false);
         Pill.Visibility = Peek.Visibility = Visibility.Collapsed;
         Panel.Visibility = Visibility.Visible;
         ShowClock();
@@ -276,6 +285,7 @@ public partial class IslandWindow : Window
         Panel.Opacity = 0;
         Panel.Visibility = Visibility.Collapsed;
         Pill.Visibility = Visibility.Visible;
+        Pill.IsHitTestVisible = true;
         _shape = default; // coming from the open size
         ShowPill();
         Motion.Enter(PillContent, 0, 6, 300, 120);
@@ -291,7 +301,7 @@ public partial class IslandWindow : Window
         if (!_open) return;
         if (view == View.Calendar) ShowCalendar();
         MarkNav(opening ? 0 : 420);
-        ResizeOpen(opening ? 620 : 480, Motion.Bouncy);
+        ResizeOpen(Motion.Bouncy);
         if (!opening && from != view) Motion.Enter(ViewHost, view > from ? 36 : -36, 0, 420);
         if (view == View.Chat) Scroll.ScrollToEnd();
     }
@@ -306,7 +316,7 @@ public partial class IslandWindow : Window
     }
 
     /// <summary>Makes the island fit what it shows.</summary>
-    private void ResizeOpen(int ms = 420, Spring? ease = null)
+    private void ResizeOpen(Spring? ease = null)
     {
         if (!_open) return;
         Panel.UpdateLayout();
@@ -317,15 +327,13 @@ public partial class IslandWindow : Window
         // No scrollbar flashing by while the island grows
         view.VerticalScrollBarVisibility = wanted > room + 1 ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
         var size = new Size(OpenWidth, Math.Ceiling(rest + Math.Min(wanted, room)));
-        if (size != _shape) Shape(size, 30, ms, ease ?? Motion.Calm);
+        if (size != _shape) Shape(size, 30, ease == Motion.Bouncy ? 0.42 : 0, 200);
     }
 
-    private void Shape(Size size, double radius, int ms, Spring ease)
+    private void Shape(Size size, double radius, double bounce, double stiffness = 240)
     {
         _shape = size;
-        Island.CornerRadius = new CornerRadius(radius);
-        Motion.To(Island, WidthProperty, size.Width, ms, ease);
-        Motion.To(Island, HeightProperty, size.Height, ms, ease);
+        Island.Flow(size, radius, bounce, stiffness);
     }
 
     private void ShowClock()

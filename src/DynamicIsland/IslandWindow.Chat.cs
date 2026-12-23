@@ -118,7 +118,7 @@ public partial class IslandWindow
             }
         }
         if (_open && attachment is not null) Motion.Enter(AttachRow, 0, 14);
-        ResizeOpen(420, Motion.Bouncy);
+        ResizeOpen(Motion.Bouncy);
     }
 
     private static System.Windows.Media.Imaging.BitmapImage ReadImage(FileAttachment image, int width)
@@ -202,7 +202,7 @@ public partial class IslandWindow
             AiRow.Children.Add(choice);
             Motion.Enter(choice, 0, 12, 320, 35 * AiRow.Children.Count);
         }
-        ResizeOpen(420, Motion.Bouncy);
+        ResizeOpen(Motion.Bouncy);
     }
 
     /// <summary>Sends what is typed, or a ready-made action on the attachment (its label is shown, its prompt is sent).</summary>
@@ -246,7 +246,7 @@ public partial class IslandWindow
                 }
                 answer.Append(piece);
                 bubble.Text = PlainText.From(answer.ToString());
-                if (_view == View.Chat) ResizeOpen(260);
+                if (_view == View.Chat) ResizeOpen();
                 if (follow) Scroll.ScrollToEnd();
             }, reply.Token);
         }
@@ -387,6 +387,6 @@ public partial class IslandWindow
     private void Input_TextChanged(object sender, TextChangedEventArgs e)
     {
         Hint.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (_open) Dispatcher.BeginInvoke(() => ResizeOpen(220), DispatcherPriority.Loaded); // a long question makes the bar grow
+        if (_open) Dispatcher.BeginInvoke(() => ResizeOpen(), DispatcherPriority.Loaded); // a long question makes the bar grow
     }
 }

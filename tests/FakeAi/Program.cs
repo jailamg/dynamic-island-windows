@@ -3,6 +3,7 @@
 //   dotnet run -- player plays two silent test tracks, to try the media controls
 //   dotnet run -- media  checks the media controls on those tracks, without opening a window
 //   dotnet run -- clipboard  checks that the clipboard is put back (it uses the real one, then restores it)
+//   dotnet run -- drop  checks the hover animation; add a .png name to draw it
 //   dotnet run -- serve keeps the server running for a debug build of the app (see README)
 // The last user message picks the behaviour: "refuse", "cut", "drop", "slow", otherwise a normal answer.
 // The key "bad" is rejected, "limit" gets a 429, "broke" gets OpenAI's no-credit error.
@@ -24,6 +25,18 @@ if (args.Contains("clipboard"))
     sta.Start();
     sta.Join();
     return result;
+}
+if (args.Contains("drop")) // checks the hover animation; "drop <file.png>" also draws it
+{
+    var bad = false;
+    var painter = new Thread(() =>
+    {
+        foreach (var (name, ok) in DropFrames.Run(args.FirstOrDefault(a => a.EndsWith(".png")))) { Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {name}"); bad |= !ok; }
+    });
+    painter.SetApartmentState(ApartmentState.STA);
+    painter.Start();
+    painter.Join();
+    return bad ? 1 : 0;
 }
 if (args.Contains("media")) return await CheckMediaAsync();
 if (args.Contains("player")) { await PlayAsync(); return 0; }

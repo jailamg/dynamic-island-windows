@@ -41,6 +41,7 @@ C# / WPF, .NET 8. To add an AI service, implement `IChatProvider` in `src/Dynami
 dotnet run --project tests/FakeAi             # checks the AI connections against a local fake server
 dotnet run --project tests/FakeAi -- player   # plays two silent tracks, to try the media controls
 dotnet run --project tests/FakeAi -- media    # checks the media controls on those tracks
+dotnet run --project tests/FakeAi -- drop     # checks the hover animation (add a .png name to draw it)
 dotnet publish src/DynamicIsland -o dist      # builds the single exe
 ```
 

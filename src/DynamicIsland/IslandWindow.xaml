@@ -1,14 +1,13 @@
 <Window x:Class="DynamicIsland.IslandWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:DynamicIsland"
         Title="Dynamic Island" Width="640" Height="780"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" WindowStartupLocation="Manual"
         FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True">
     <!-- The window is a fixed, see-through area; only the black shape is visible and clickable. -->
-    <Border x:Name="Island" Background="#000000" BorderBrush="{StaticResource Line}" BorderThickness="1"
-            HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,6,0,0"
-            Width="150" Height="34" CornerRadius="17" AllowDrop="True"
+    <local:Liquid x:Name="Island" Stroke="{StaticResource Line}" Margin="0,6,0,0" AllowDrop="True"
             DragEnter="Island_DragOver" DragOver="Island_DragOver" DragLeave="Island_DragLeave" Drop="Island_Drop">
         <Grid>
             <!-- Closed: clock, song, reminder, or what the AI is doing -->
@@ -30,7 +29,7 @@
 
             <!-- Under the mouse: a quick look, with buttons that work without opening the island -->
             <Border x:Name="Peek" Width="400" VerticalAlignment="Top" Background="Transparent" Padding="18,14,18,14" Cursor="Hand" Visibility="Collapsed" MouseLeftButtonUp="Peek_Click">
-                <StackPanel>
+                <StackPanel x:Name="PeekRows">
                     <DockPanel>
                         <TextBlock x:Name="PeekTimer" DockPanel.Dock="Right" Foreground="{StaticResource Orange}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Bottom" Typography.NumeralAlignment="Tabular"/>
                         <TextBlock x:Name="PeekTime" Foreground="{StaticResource Text}" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
@@ -296,5 +295,5 @@
                 </StackPanel>
             </Grid>
         </Grid>
-    </Border>
+    </local:Liquid>
 </Window>

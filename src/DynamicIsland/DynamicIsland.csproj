@@ -16,7 +16,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Suggests a Windows Forms setting; this is a WPF app, which reads the manifest -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
-    <Version>0.6.0</Version>
+    <Version>0.6.1</Version>
 
     <!-- Publish as ONE exe that runs without installing .NET -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
