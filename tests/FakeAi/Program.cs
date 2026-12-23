@@ -96,11 +96,16 @@ foreach (var (p, wanted) in new[]
     await p.StreamAsync("ok", p.DefaultModel, [new(true, "what is this", scan)], _ => { }, default);
     Report(p, "sends a scanned PDF", SortKeys(lastBody).Contains(SortKeys(wanted)));
 }
-foreach (var (model, low) in new[] { ("gemini-helium", true), ("gemini-4-neon", true), ("gemini-2.5-flash", false), ("gemini-3.5-flash-lite", false) })
+foreach (var (model, level) in new (string, string?)[] { ("gemini-helium", "MINIMAL"), ("gemini-4-neon", "LOW"), ("gemini-3.8-flash", "LOW"), ("gemini-2.5-flash", null), ("gemini-3.5-flash-lite", null) })
 {
     await gemini.StreamAsync("ok", model, [new(true, "hello")], _ => { }, default);
-    Report(gemini, $"quick thinking on {model}: {low}", lastBody.Contains("\"thinkingLevel\":\"LOW\"") == low);
+    Report(gemini, $"thinking on {model}: {level ?? "its own"}", level is null ? !lastBody.Contains("thinkingLevel") : lastBody.Contains($"\"thinkingLevel\":\"{level}\""));
 }
+// The server sends a word every 120 ms: the first must reach the app at once, not when the answer is complete.
+var watch = System.Diagnostics.Stopwatch.StartNew();
+long first = 0;
+await gemini.StreamAsync("ok", "gemini-helium", [new(true, "slow")], _ => { if (first == 0) first = watch.ElapsedMilliseconds; }, default);
+Report(gemini, $"shows text as it arrives (first after {first} ms, all after {watch.ElapsedMilliseconds} ms)", first < 500 && watch.ElapsedMilliseconds > 5000);
 await Check(gemini, "refusal", "ok", "refuse", error: "declined");
 await Check(new GeminiProvider("http://localhost:5598"), "server down", "ok", "hello", error: "Could not reach");
 await Check(ollama, "text too long", "ok", new string('a', 20_000), error: "too long for Ollama");
