@@ -20,6 +20,9 @@ public sealed partial class GeminiProvider(string? baseUrl = null) : IChatProvid
     [GeneratedRegex("^gemini-([3-9](?!.*lite)|helium)")] // older models have no levels, and lite ones are already quicker
     private static partial Regex CanSetThinking();
 
+    [GeneratedRegex("^gemini-(helium|3\\.6-flash|3-flash)")] // the others refuse "minimal"
+    private static partial Regex CanBarelyThink();
+
     [GeneratedRegex("image|banana|tts|live|audio|embedding|robotics|computer|translate")]
     private static partial Regex NotForChat();
 
@@ -33,7 +36,7 @@ public sealed partial class GeminiProvider(string? baseUrl = null) : IChatProvid
                 contents = history.Select(t => new { role = t.FromUser ? "user" : "model", parts = Parts(t) }),
                 generationConfig = CanSetThinking().IsMatch(model)
                     // Gemini thinks at "high" unless told otherwise, which is a long wait in a quick chat.
-                    ? new { maxOutputTokens = Prompt.MaxTokens, thinkingConfig = new { thinkingLevel = "LOW" } }
+                    ? new { maxOutputTokens = Prompt.MaxTokens, thinkingConfig = new { thinkingLevel = CanBarelyThink().IsMatch(model) ? "MINIMAL" : "LOW" } }
                     : (object)new { maxOutputTokens = Prompt.MaxTokens },
             });
             using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
