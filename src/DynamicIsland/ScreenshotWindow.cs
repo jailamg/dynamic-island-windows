@@ -23,7 +23,7 @@ public sealed class ScreenshotWindow : Window
     private Point? _from;
 
     /// <summary>Returns null if the user cancels.</summary>
-    public static async Task<ImageAttachment?> CaptureAsync()
+    public static async Task<FileAttachment?> CaptureAsync()
     {
         var bounds = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).Bounds;
         var window = new ScreenshotWindow(Grab(bounds), bounds);
@@ -113,7 +113,7 @@ public sealed class ScreenshotWindow : Window
     }
 
     /// <summary>Cuts out <paramref name="part"/> (fractions of the whole) and makes it small enough for every AI service.</summary>
-    public static ImageAttachment Encode(BitmapSource screen, Rect part)
+    public static FileAttachment Encode(BitmapSource screen, Rect part)
     {
         int x = Math.Clamp((int)(part.X * screen.PixelWidth), 0, screen.PixelWidth - 1), y = Math.Clamp((int)(part.Y * screen.PixelHeight), 0, screen.PixelHeight - 1);
         int w = Math.Clamp((int)Math.Round(part.Width * screen.PixelWidth), 1, screen.PixelWidth - x), h = Math.Clamp((int)Math.Round(part.Height * screen.PixelHeight), 1, screen.PixelHeight - y);

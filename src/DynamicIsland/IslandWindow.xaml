@@ -1,7 +1,7 @@
 <Window x:Class="DynamicIsland.IslandWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Dynamic Island" Width="620" Height="600"
+        Title="Dynamic Island" Width="620" Height="650"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" WindowStartupLocation="Manual"
         FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True">
@@ -30,7 +30,8 @@
     <!-- The window is a fixed, see-through area; only the black shape is visible and clickable. -->
     <Border x:Name="Island" Background="#000000" BorderBrush="#2C2C2E" BorderThickness="1"
             HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,6,0,0"
-            Width="150" Height="34" CornerRadius="17">
+            Width="150" Height="34" CornerRadius="17" AllowDrop="True"
+            DragEnter="Island_DragOver" DragOver="Island_DragOver" DragLeave="Island_DragLeave" Drop="Island_Drop">
         <Grid>
             <!-- Closed: clock, or what the AI is doing -->
             <Button x:Name="Pill" Click="Pill_Click" Cursor="Hand" FocusVisualStyle="{x:Null}" AutomationProperties.Name="Open Dynamic Island">
@@ -51,6 +52,7 @@
             <!-- Open: chat -->
             <Grid x:Name="Panel" Margin="14,12,14,14" Visibility="Collapsed" Opacity="0">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -112,12 +114,21 @@
                     </StackPanel>
                 </Grid>
 
-                <ScrollViewer x:Name="Scroll" Grid.Row="3" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <!-- File shelf; hidden when empty -->
+                <DockPanel x:Name="ShelfRow" Grid.Row="3" Height="34" Margin="0,8,0,0" Visibility="Collapsed">
+                    <TextBlock Text="Files" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="12,0,10,0"/>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Clear" Click="ShelfClear_Click" VerticalAlignment="Center" AutomationProperties.Name="Clear files"/>
+                    <ScrollViewer x:Name="ShelfScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False" PreviewMouseWheel="Shelf_MouseWheel">
+                        <StackPanel x:Name="Shelf" Orientation="Horizontal"/>
+                    </ScrollViewer>
+                </DockPanel>
+
+                <ScrollViewer x:Name="Scroll" Grid.Row="4" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" Focusable="False">
                     <StackPanel x:Name="Messages" Margin="2,0,8,0"/>
                 </ScrollViewer>
 
                 <!-- Selected text or a screenshot waiting to be sent -->
-                <StackPanel x:Name="AttachRow" Grid.Row="4" Height="78" Margin="2,10,0,0" Visibility="Collapsed">
+                <StackPanel x:Name="AttachRow" Grid.Row="5" Height="78" Margin="2,10,0,0" Visibility="Collapsed">
                     <DockPanel Height="44">
                         <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Remove" Click="AttachRemove_Click" VerticalAlignment="Center"/>
                         <Border x:Name="AttachPicture" DockPanel.Dock="Left" Width="70" Height="44" CornerRadius="9" Margin="0,0,11,0" BorderThickness="1" BorderBrush="#3A3A3C">
@@ -131,7 +142,7 @@
                     <StackPanel x:Name="AttachActions" Orientation="Horizontal" Height="28" Margin="0,6,0,0"/>
                 </StackPanel>
 
-                <Border Grid.Row="5" Background="{StaticResource Raised}" CornerRadius="18" Margin="0,10,0,0" Padding="14,4,5,4">
+                <Border Grid.Row="6" Background="{StaticResource Raised}" CornerRadius="18" Margin="0,10,0,0" Padding="14,4,5,4">
                     <DockPanel>
                         <Button x:Name="Send" DockPanel.Dock="Right" VerticalAlignment="Bottom" Style="{StaticResource FlatButton}"
                                 Content="Send" Margin="4,0,0,0" Foreground="Black" Background="#F5F5F7" FontWeight="SemiBold" Click="Send_Click"/>

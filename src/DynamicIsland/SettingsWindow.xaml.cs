@@ -9,6 +9,7 @@ public partial class SettingsWindow : Window
 {
     private sealed record Row(IChatProvider Provider, PasswordBox Key, CheckBox Remove, ComboBox Model);
 
+    private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x5F, 0x5F, 0x64));
     private readonly Settings _settings;
     private readonly List<Row> _rows = [];
     private readonly CancellationTokenSource _closing = new();
@@ -19,6 +20,7 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         _settings = settings;
+        MaxHeight = SystemParameters.WorkArea.Height - 20;
         foreach (var p in Providers.All) AddProvider(p);
         HotkeyBox.ItemsSource = Hotkeys.All.Keys;
         SelectionBox.ItemsSource = ScreenshotBox.ItemsSource = Hotkeys.All.Keys.Append(Hotkeys.Off).ToList();
@@ -31,7 +33,16 @@ public partial class SettingsWindow : Window
     private void AddProvider(IChatProvider p)
     {
         var hasKey = _settings.KeyFor(p.Id) is not null;
-        ProviderList.Children.Add(new TextBlock { Text = p.Name, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+        ProviderList.Children.Add(new TextBlock { Text = p.Name, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) });
+        var note = new TextBlock { Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        if (p.Note is not null) note.Inlines.Add(p.Note + " ");
+        if (p.KeyUrl is { } url)
+        {
+            var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run($"Get a {p.Name} key"));
+            link.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            note.Inlines.Add(link);
+        }
+        ProviderList.Children.Add(note);
 
         var key = new PasswordBox { Padding = new Thickness(6, 5, 6, 5) };
         System.Windows.Automation.AutomationProperties.SetName(key, $"{p.Name} API key");
@@ -49,7 +60,7 @@ public partial class SettingsWindow : Window
         line.Children.Add(load);
         line.Children.Add(model);
         ProviderList.Children.Add(line);
-        var status = new TextBlock { Foreground = new SolidColorBrush(Color.FromRgb(0x5F, 0x5F, 0x64)), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 16) };
+        var status = new TextBlock { Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
         ProviderList.Children.Add(status);
 
         load.Click += async (_, _) =>
