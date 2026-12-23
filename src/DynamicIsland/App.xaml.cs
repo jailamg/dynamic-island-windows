@@ -40,18 +40,9 @@ public partial class App : Application
         base.OnExit(e);
     }
 
-    /// <summary>A small pill on a dark tile, drawn in code so the project needs no image file.</summary>
     private static System.Drawing.Icon TrayIcon()
     {
-        using var bmp = new System.Drawing.Bitmap(32, 32);
-        using (var g = System.Drawing.Graphics.FromImage(bmp))
-        using (var pen = new System.Drawing.Pen(System.Drawing.Color.White, 13)
-               { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
-        {
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.Clear(System.Drawing.Color.FromArgb(20, 20, 22));
-            g.DrawLine(pen, 10, 16, 22, 16);
-        }
-        return System.Drawing.Icon.FromHandle(bmp.GetHicon());
+        using var file = GetResourceStream(new Uri("pack://application:,,,/DynamicIsland;component/app.ico")).Stream;
+        return new System.Drawing.Icon(file, System.Windows.Forms.SystemInformation.SmallIconSize);
     }
 }

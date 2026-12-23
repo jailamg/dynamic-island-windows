@@ -1,11 +1,18 @@
+<img src="docs/icon.png" width="96" alt="">
+
 # Dynamic Island for Windows
 
-A small black pill at the top centre of the screen. It shows the time, the song that is playing
-a running timer and your next event. Point at it for a quick look, or click it to open Home, Chat, Calendar, Timer and Files.
+A small pill at the top centre of the screen. It shows the time, the song that is playing, a running timer and your next event.
+Point at it for a quick look, or click it to open Home, Chat, Calendar, Timer and Files.
+
+Chat works with Claude, ChatGPT and Gemini using your own API key, or with Ollama on your PC for free.
+
+This is an independent project. It is not made or endorsed by Apple, Microsoft, Anthropic, OpenAI, Google or Ollama.
 
 ## Use
 
-1. Run `dist\DynamicIsland.exe` (no install needed).
+1. Download `DynamicIsland.exe` from **Releases** and run it. Nothing needs to be installed. It needs 64-bit Windows 10 (1809) or later.
+   The file is not signed, so Windows may warn you the first time. You can compare its SHA-256 with the one on the release page.
 2. Click the pill, open **Settings**, enter an API key for Claude, ChatGPT and/or Gemini, and press **Connect**, which also tests it.
    Gemini has a free tier (Google may use what you send on it to improve its products).
    Or choose **Ollama**: it is free, needs no key, and runs on this PC. [Ollama](https://ollama.com/) must be installed with at least one model.
@@ -57,7 +64,7 @@ To try the app without keys, run `dotnet run --project tests/FakeAi -- serve`, s
 ## Next
 
 - Excel files in the shelf
-- Later: voice, side-by-side answers, prayer times
+- Later: voice, prayer times
 
 ## Security
 
@@ -68,3 +75,7 @@ To try the app without keys, run `dotnet run --project tests/FakeAi -- serve`, s
 - What this cannot stop: a program already running under your Windows account can read what you can read. Set a spending limit on each API key.
 - `dotnet run --project tests/FakeAi -- attack` tries these attacks with made-up keys. Run it after every change to connections, calendar or files.
 - After changing a package, run `dotnet restore` and commit `packages.lock.json`; `publish.ps1` refuses packages that differ from it.
+
+## Licences of others
+
+The exe contains the .NET runtime and the packages listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
