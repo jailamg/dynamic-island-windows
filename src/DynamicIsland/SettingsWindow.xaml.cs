@@ -36,6 +36,7 @@ public partial class SettingsWindow : Window
         OpenCard(Providers.All.FirstOrDefault(p => p.Id == provider) ?? Providers.All.FirstOrDefault(p => !settings.IsReady(p)));
         AddLookChoices();
         AddStartupChoices();
+        ShowAbout();
         ShowCalendars();
         foreach (var (text, minutes) in Reminders)
         {
@@ -306,6 +307,19 @@ public partial class SettingsWindow : Window
     private sealed record DialogOwner(nint Handle) : System.Windows.Forms.IWin32Window;
 
     // ---- General ----
+
+    private void ShowAbout()
+    {
+        var app = System.Diagnostics.FileVersionInfo.GetVersionInfo(Environment.ProcessPath!);
+        AboutName.Text = $"{app.ProductName} {app.FileMajorPart}.{app.FileMinorPart}.{app.FileBuildPart}";
+        AboutDeveloper.Text = $"Developed by {app.CompanyName}";
+        var sizes = System.Windows.Media.Imaging.BitmapDecoder.Create(new Uri("pack://application:,,,/DynamicIsland;component/app.ico"),
+            System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        AboutIcon.Source = sizes.Frames.MaxBy(f => f.PixelWidth);
+        RenderOptions.SetBitmapScalingMode(AboutIcon, BitmapScalingMode.HighQuality);
+    }
+
+    private void Project_Click(object sender, RoutedEventArgs e) => OpenLink("https://github.com/jailamg/dynamic-island-windows");
 
     private void AddStartupChoices()
     {

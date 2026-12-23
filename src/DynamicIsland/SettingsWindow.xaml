@@ -164,6 +164,16 @@
                             <TextBlock x:Name="StartupStatus" Foreground="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource Group}">
+                        <DockPanel>
+                            <Image x:Name="AboutIcon" Width="56" Height="56" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="AboutName" FontSize="15" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="AboutDeveloper" Margin="0,3,0,0"/>
+                                <TextBlock Margin="0,3,0,0"><Hyperlink Click="Project_Click">Project page on GitHub</Hyperlink></TextBlock>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
