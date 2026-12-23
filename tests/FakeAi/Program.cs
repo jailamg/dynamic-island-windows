@@ -4,6 +4,7 @@
 //   dotnet run -- media  checks the media controls on those tracks, without opening a window
 //   dotnet run -- clipboard  checks that the clipboard is put back (it uses the real one, then restores it)
 //   dotnet run -- drop  checks the hover animation; add a .png name to draw it
+//   dotnet run -- attack  tries to steal made-up keys and to stop the app with harmful calendars and files
 //   dotnet run -- serve keeps the server running for a debug build of the app (see README)
 // The last user message picks the behaviour: "refuse", "cut", "drop", "slow", otherwise a normal answer.
 // The key "bad" is rejected, "limit" gets a 429, "broke" gets OpenAI's no-credit error.
@@ -38,6 +39,7 @@ if (args.Contains("drop")) // checks the hover animation; "drop <file.png>" also
     painter.Join();
     return bad ? 1 : 0;
 }
+if (args.Contains("attack")) { var tried = await Attacks.RunAsync(); Console.WriteLine($"{tried.Count(t => t.Ok)} of {tried.Count} attacks stopped."); Environment.Exit(tried.All(t => t.Ok) ? 0 : 1); }
 if (args.Contains("media")) return await CheckMediaAsync();
 if (args.Contains("player")) { await PlayAsync(); return 0; }
 
@@ -178,7 +180,7 @@ Test("minutes typed", CountdownTimer.ParseMinutes(" 1,5 ") == TimeSpan.FromSecon
 await Check(claude, "refusal", "ok", "refuse", error: "declined");
 await Check(openai, "no credit", "broke", "hello", error: "no API credit");
 await Check(new OpenAiProvider("http://localhost:5598"), "server down", "ok", "hello", error: "Could not reach");
-await Check(new ClaudeProvider("http://localhost:5598"), "server down", "ok", "hello", error: "Could not reach");
+await Check(new ClaudeProvider("http://127.0.0.1:5598"), "server down", "ok", "hello", error: "Could not reach");
 
 Console.WriteLine(failed == 0 ? "All checks passed." : $"{failed} check(s) FAILED.");
 return failed;

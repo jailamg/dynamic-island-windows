@@ -57,3 +57,13 @@ To try the app without keys, run `dotnet run --project tests/FakeAi -- serve`, s
 
 - Excel files in the shelf
 - Later: voice, side-by-side answers, prayer times
+
+## Security
+
+- API keys and calendar links are encrypted for your Windows account (DPAPI) and never leave the PC except to their own service, over HTTPS.
+  A redirect is never followed with a key, and other programs' `ANTHROPIC_` settings are ignored. Ollama is only reached on this PC, never through a proxy.
+- The AI can only answer. It cannot run programs, open files or change anything, so harmful text in a file or calendar cannot make it do so.
+- Calendars and files are treated as harmful until read: size, time and repeat limits, no external XML, and Join opens known meeting services only.
+- What this cannot stop: a program already running under your Windows account can read what you can read. Set a spending limit on each API key.
+- `dotnet run --project tests/FakeAi -- attack` tries these attacks with made-up keys. Run it after every change to connections, calendar or files.
+- After changing a package, run `dotnet restore` and commit `packages.lock.json`; `publish.ps1` refuses packages that differ from it.

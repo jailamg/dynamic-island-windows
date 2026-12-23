@@ -16,7 +16,7 @@ public sealed record CalendarEntry(string Title, DateTime Start, DateTime End, b
 public sealed partial class CalendarFeed
 {
     public const int Days = 14;
-    private const int LargestDownload = 30_000_000;
+    private const int LargestDownload = 30_000_000, MostEntries = 5000;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = LargestDownload };
     private readonly HashSet<(string, DateTime, bool)> _seen = [];
     private Dictionary<string, IReadOnlyList<CalendarEntry>> _byLink = [];
@@ -64,7 +64,11 @@ public sealed partial class CalendarFeed
                 throw new ChatException("The calendar link no longer works. Copy it again from your calendar.");
             if (!response.IsSuccessStatusCode) throw new ChatException($"The calendar could not be read ({(int)response.StatusCode}).");
             var text = Encoding.UTF8.GetString(await response.Content.ReadAsByteArrayAsync(ct));
-            return await Task.Run(() => (NameIn(text), Read(text, DateTime.Now)), ct);
+            // A calendar made to never end cannot be stopped, only left behind. It is not started a second time.
+            if (Stuck.TryGetValue(link, out var earlier) && !earlier.IsCompleted) throw TooLong();
+            var work = Task.Run(() => (NameIn(text), Read(text, DateTime.Now)), ct);
+            try { return await work.WaitAsync(TimeSpan.FromSeconds(30), ct); }
+            catch (TimeoutException) { Stuck[link] = work; throw TooLong(); }
         }
         catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
@@ -72,6 +76,10 @@ public sealed partial class CalendarFeed
             throw new ChatException("The calendar could not be reached. Check your internet connection.");
         }
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task> Stuck = new();
+
+    private static ChatException TooLong() => new("The calendar took too long to read. One of its events may repeat without end.");
 
     /// <summary>Returns the https address, or null when this cannot be a calendar link.</summary>
     public static Uri? CleanLink(string link)
@@ -103,18 +111,29 @@ public sealed partial class CalendarFeed
                 // One event that cannot be read (an unknown time zone, say) must not hide all the others.
                 foreach (var e in calendar.Events.ToList())
                 {
-                    try { if (e.Start is null) calendar.Events.Remove(e); else foreach (var o in e.GetOccurrences(from).Take(1)) ToEntry(o); }
+                    try { if (e.Start is null || RepeatsTooOften(e)) calendar.Events.Remove(e); else foreach (var o in e.GetOccurrences(from).Take(1)) ToEntry(o); }
                     catch (Exception) { calendar.Events.Remove(e); }
                 }
                 // Occurrences come in order of time and may go on for ever. One extra day, as all-day events have no time zone.
                 foreach (var o in calendar.GetOccurrences<CalendarEvent>(from).TakeWhile(o => LocalTime(o.Period.StartTime) < until.AddDays(1)))
+                {
                     if (((CalendarEvent)o.Source).Status != "CANCELLED" && ToEntry(o) is var entry && entry.Start < until && (entry.End > now || entry.Start >= now))
+                    {
                         found.Add(entry);
+                        if (found.Count == MostEntries) break;
+                    }
+                }
             }
             return found;
         }
         catch (Exception e) when (e is not ChatException) { throw new ChatException("The calendar sent something the app could not read."); }
     }
+
+    /// <summary>An invitation can come from anyone, and one that repeats every second would keep the PC busy for ever.</summary>
+#pragma warning disable CS0618 // old, but a calendar may still use them
+    private static bool RepeatsTooOften(CalendarEvent e) => e.RecurrenceRules.Concat(e.ExceptionRules).Any(r =>
+        r.Frequency is FrequencyType.Secondly or FrequencyType.Minutely || (long)Math.Max(1, r.ByHour.Count) * Math.Max(1, r.ByMinute.Count) * Math.Max(1, r.BySecond.Count) > 24);
+#pragma warning restore CS0618
 
     private static CalendarEntry ToEntry(Occurrence o)
     {
@@ -128,7 +147,7 @@ public sealed partial class CalendarFeed
         var join = MeetingLink().Match(string.Join('\n', [.. extra, e.Location, e.Url?.ToString(), e.Description]));
         // A meeting link as the place says nothing: the Join button covers it.
         var place = OneLine(e.Location ?? "");
-        return new(title, start, end, allDay, place.StartsWith("https://") ? "" : place, join.Success ? WebUtility.HtmlDecode(join.Value) : null);
+        return new(title, start, end, allDay, place.StartsWith("https://") ? "" : place, join.Success ? SafeLink(WebUtility.HtmlDecode(join.Value)) : null);
     }
 
     private static DateTime LocalTime(CalDateTime t) => !t.HasTime || t.IsFloating
@@ -136,6 +155,11 @@ public sealed partial class CalendarFeed
         : DateTime.SpecifyKind(t.AsUtc.ToLocalTime(), DateTimeKind.Unspecified);
 
     private static string OneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>The address as a browser reads it, with quotes and spaces encoded, if it is still a meeting service.</summary>
+    private static string? SafeLink(string link) =>
+        Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.UserInfo.Length == 0 && uri.IsDefaultPort && MeetingLink().Match(uri.AbsoluteUri) is { Success: true, Index: 0 }
+            ? uri.AbsoluteUri.Replace("'", "%27") : null;
 
     // Only known meeting services: an invitation can come from anyone.
     [GeneratedRegex(@"https://(?:meet\.google\.com|(?:[\w-]+\.)*zoom\.us|teams\.microsoft\.com|teams\.live\.com|(?:[\w-]+\.)+webex\.com)/[^\s""'<>\\)\]]+", RegexOptions.IgnoreCase)]

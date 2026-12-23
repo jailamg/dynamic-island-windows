@@ -261,7 +261,7 @@ public partial class IslandWindow
 
         var asked = Asked();
         var ask = prompt ?? typed;
-        var question = new ChatTurn(true, attachment?.Text is { } selection ? $"{ask}\n\n{(attachment.Name is { } file ? $"File: {file}\n" : "")}<selection>\n{selection}\n</selection>" : ask, attachment?.File);
+        var question = new ChatTurn(true, attachment?.Text is { } selection ? $"{ask}\n\n{Prompt.Material(selection, attachment.Name)}" : ask, attachment?.File);
         // An action button leaves a half-typed message alone.
         if (label is null) Input.Clear();
         Attach(null);
