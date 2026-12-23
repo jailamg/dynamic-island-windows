@@ -270,7 +270,11 @@
                         </StackPanel>
                     </Border>
                     <!-- Which AI answers -->
-                    <UniformGrid x:Name="AiRow" Rows="1" Margin="0,0,-6,8" Visibility="Collapsed"/>
+                    <StackPanel x:Name="AiRow" Margin="0,0,0,8" Visibility="Collapsed">
+                        <UniformGrid x:Name="AiChoices" Rows="1" Margin="0,0,-6,0"/>
+                        <!-- A second AI that answers next to it -->
+                        <WrapPanel x:Name="AiBeside" Margin="8,8,0,0"/>
+                    </StackPanel>
                     <Border x:Name="InputBar" Background="{StaticResource Raised}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="22" Padding="5">
                         <DockPanel>
                             <Button x:Name="AiChip" VerticalAlignment="Bottom" Style="{StaticResource Chip}" Click="AiChip_Click" Margin="0,0,8,0" Height="32" ToolTip="Choose the AI" AutomationProperties.Name="Choose the AI">

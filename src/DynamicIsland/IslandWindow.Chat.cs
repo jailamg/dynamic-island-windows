@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -12,7 +13,7 @@ namespace DynamicIsland;
 /// <summary>The conversation, and what can be sent with a question.</summary>
 public partial class IslandWindow
 {
-    private readonly List<ChatTurn> _history = [];
+    private readonly Conversation _history = new();
     private Attachment? _attachment;
     private CancellationTokenSource? _reply;
     private IChatProvider _provider;
@@ -158,6 +159,7 @@ public partial class IslandWindow
     {
         ShowAiRow(false);
         if (!_settings.IsReady(p)) { OpenSettings(SettingsPage.Ai, p.Id); return; }
+        if (p == Beside) _settings.CompareWith = _provider.Id; // the two change places
         _provider = p;
         _settings.Provider = p.Id;
         SaveSettings();
@@ -165,13 +167,30 @@ public partial class IslandWindow
         Input.Focus();
     }
 
+    /// <summary>The AI that answers next to the chosen one, or null.</summary>
+    private IChatProvider? Beside => Providers.All.FirstOrDefault(p => p.Id == _settings.CompareWith && p != _provider && _settings.IsReady(p));
+
+    private IReadOnlyList<IChatProvider> Asked() => Beside is { } second ? [_provider, second] : [_provider];
+
+    private static string Names(IReadOnlyList<IChatProvider> asked) => asked.Count == 1 ? $"{asked[0].Name} is" : $"{asked[0].Name} and {asked[1].Name} are";
+
+    private void SelectBeside(IChatProvider? p)
+    {
+        ShowAiRow(false);
+        _settings.CompareWith = p?.Id ?? "";
+        SaveSettings();
+        ShowProvider();
+        Input.Focus();
+    }
+
     private void ShowProvider()
     {
+        var beside = Beside;
         var ready = _settings.IsReady(_provider);
-        AiName.Text = _provider.Name;
+        AiName.Text = beside is null ? _provider.Name : $"{_provider.Name} + {beside.Name}";
         AiDot.Fill = ready ? Ready : Working;
-        AiChip.ToolTip = _settings.ModelFor(_provider) is { Length: > 0 } model ? $"{_provider.Name} · {model}" : _provider.Name;
-        Hint.Text = ready ? "Ask anything" : $"Connect {_provider.Name} to start";
+        AiChip.ToolTip = string.Join("\n", Asked().Select(p => _settings.ModelFor(p) is { Length: > 0 } model ? $"{p.Name} · {model}" : p.Name));
+        Hint.Text = ready ? (beside is null ? "Ask anything" : "Ask both") : $"Connect {_provider.Name} to start";
         ChatSetup.Content = $"Connect {_provider.Name}";
         ChatSetup.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
         ChatHelp.Text = (Hotkeys.All.ContainsKey(_settings.SelectionHotkey) ? $"Select text in any app and press {_settings.SelectionHotkey}. " : "")
@@ -185,7 +204,8 @@ public partial class IslandWindow
     {
         if (show == (AiRow.Visibility == Visibility.Visible)) return;
         AiRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        AiRow.Children.Clear();
+        AiChoices.Children.Clear();
+        AiBeside.Children.Clear();
         foreach (var p in show ? Providers.All : [])
         {
             var ready = _settings.IsReady(p);
@@ -198,11 +218,36 @@ public partial class IslandWindow
             });
             var choice = new RadioButton { Content = text, Style = (Style)FindResource("Choice"), IsChecked = p == _provider };
             System.Windows.Automation.AutomationProperties.SetName(choice, p.Name);
-            choice.Click += (_, _) => SelectProvider(p);
-            AiRow.Children.Add(choice);
-            Motion.Enter(choice, 0, 12, 320, 35 * AiRow.Children.Count);
+            choice.Checked += (_, _) => SelectProvider(p); // also with the arrow keys or a screen reader
+            choice.Click += (_, _) => ShowAiRow(false);
+            AiChoices.Children.Add(choice);
+            Motion.Enter(choice, 0, 12, 320, 35 * AiChoices.Children.Count);
         }
+        if (show) ShowBesideChoices();
         ResizeOpen(Motion.Bouncy);
+    }
+
+    private void ShowBesideChoices()
+    {
+        var others = Providers.All.Where(p => p != _provider && _settings.IsReady(p)).ToList();
+        AiBeside.Children.Add(new TextBlock
+        {
+            Text = others.Count > 0 ? "Side by side with" : "Connect another AI to see two answers side by side.",
+            Foreground = (Brush)FindResource("Muted"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0),
+        });
+        if (others.Count > 0)
+        {
+            var beside = Beside;
+            foreach (var p in others.Prepend(null))
+            {
+                var choice = new RadioButton { Content = p?.Name ?? "Off", Style = (Style)FindResource("Choice"), IsChecked = p == beside };
+                System.Windows.Automation.AutomationProperties.SetName(choice, p is null ? "One answer" : $"Side by side with {p.Name}");
+                choice.Checked += (_, _) => SelectBeside(p); // also with the arrow keys or a screen reader
+                choice.Click += (_, _) => ShowAiRow(false);
+                AiBeside.Children.Add(choice);
+            }
+        }
+        Motion.Enter(AiBeside, 0, 12, 320, 180);
     }
 
     /// <summary>Sends what is typed, or a ready-made action on the attachment (its label is shown, its prompt is sent).</summary>
@@ -213,9 +258,8 @@ public partial class IslandWindow
         if (_reply is not null || (typed.Length == 0 && attachment is null)) return;
         if (typed.Length == 0 && label is null) (label, prompt) = attachment!.Default;
         if (!_settings.IsReady(_provider)) { OpenSettings(SettingsPage.Ai, _provider.Id); return; }
-        var key = _settings.KeyFor(_provider.Id) ?? "";
 
-        var provider = _provider;
+        var asked = Asked();
         var ask = prompt ?? typed;
         var question = new ChatTurn(true, attachment?.Text is { } selection ? $"{ask}\n\n{(attachment.Name is { } file ? $"File: {file}\n" : "")}<selection>\n{selection}\n</selection>" : ask, attachment?.File);
         // An action button leaves a half-typed message alone.
@@ -224,25 +268,70 @@ public partial class IslandWindow
         ShowAiRow(false);
         ShowView(View.Chat);
         AddBubble(label ?? typed, fromUser: true, attachment: attachment);
-        var status = AddNote($"{provider.Name} is thinking…");
+
+        using var reply = _reply = new CancellationTokenSource();
+        SetBusy(true);
+        var places = AnswerPlaces(asked.Count);
+        // They answer at the same time, and one that fails does not stop the other.
+        var answers = await Task.WhenAll(asked.Select((p, i) => AnswerAsync(p, question, places[i], reply)));
+
+        // "New chat" during a reply clears the conversation; this reply no longer belongs to it.
+        if (_reply != reply) return;
+        _reply = null;
+        SetBusy(false);
+
+        var usable = answers.Where(a => a.Text is not null).ToList();
+        _history.Add(question, usable.Select(a => (a.Provider.Id, a.Text!)).ToList());
+        if (usable.Count == 0)
+        {
+            // Nothing usable came back: hand the question back so it can be sent again.
+            if (label is null && Input.Text.Length == 0)
+            {
+                Input.Text = typed;
+                Input.CaretIndex = typed.Length;
+            }
+            if (attachment is not null && _attachment is null) Attach(attachment);
+        }
+        ResizeOpen();
+        Scroll.ScrollToEnd();
+        var failed = answers.FirstOrDefault(a => a.Failed);
+        Notify(failed is not null ? $"{failed.Provider.Name} needs a look" : $"{string.Join(" and ", asked.Select(p => p.Name))} answered", failed is null ? Ready : Failed, View.Chat);
+    }
+
+    /// <summary>Text is null when nothing usable came back.</summary>
+    private sealed record Answer(IChatProvider Provider, string? Text, bool Failed);
+
+    /// <summary>Where each answer goes: straight into the conversation, or in two columns.</summary>
+    private Panel[] AnswerPlaces(int count)
+    {
+        if (count == 1) return [Messages];
+        var columns = new UniformGrid { Rows = 1, Margin = new Thickness(0, 0, -8, 0) };
+        var places = new Panel[count];
+        for (var i = 0; i < count; i++) columns.Children.Add(places[i] = new StackPanel { Margin = new Thickness(0, 0, 8, 0) });
+        Messages.Children.Add(columns);
+        return places;
+    }
+
+    /// <summary>Shows one AI's answer as it arrives. Never throws: a problem is shown under the answer.</summary>
+    private async Task<Answer> AnswerAsync(IChatProvider provider, ChatTurn question, Panel place, CancellationTokenSource reply)
+    {
+        var status = AddNote($"{provider.Name} is thinking…", place);
         Motion.Pulse(status, true);
         TextBox? bubble = null;
         var answer = new System.Text.StringBuilder();
         string? problem = null;
         var keep = true;
-
-        using var reply = _reply = new CancellationTokenSource();
-        SetBusy(true);
+        var started = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            await provider.StreamAsync(key, _settings.ModelFor(provider), [.. _history, question], piece =>
+            await provider.StreamAsync(_settings.KeyFor(provider.Id) ?? "", _settings.ModelFor(provider), _history.For(provider.Id, question), piece =>
             {
                 if (reply.IsCancellationRequested || piece.Length == 0) return;
                 var follow = Scroll.VerticalOffset >= Scroll.ScrollableHeight - 24;
                 if (bubble is null)
                 {
-                    Messages.Children.Remove(status);
-                    bubble = AddBubble("", fromUser: false, provider.Name);
+                    place.Children.Remove(status);
+                    bubble = AddBubble("", fromUser: false, provider.Name, place: place);
                 }
                 answer.Append(piece);
                 bubble.Text = PlainText.From(answer.ToString());
@@ -254,33 +343,16 @@ public partial class IslandWindow
         catch (ChatException e) { problem = e.Message; keep = e.KeepPartial; }
         catch (Exception e) { problem = $"Something went wrong: {e.Message}"; keep = false; }
 
-        // "New chat" during a reply clears the conversation; this reply no longer belongs to it.
-        if (_reply != reply) return;
-        _reply = null;
-        SetBusy(false);
-
-        Messages.Children.Remove(status);
-        if (bubble is not null && answer.Length > 0) AddCopy(bubble, bubble.Text);
-        if (keep && answer.Length > 0)
+        if (_reply != reply) return new Answer(provider, null, false); // a new chat was started
+        place.Children.Remove(status);
+        if (bubble is not null && answer.Length > 0)
         {
-            _history.Add(question);
-            _history.Add(new ChatTurn(false, answer.ToString()));
-        }
-        else
-        {
-            // Nothing usable came back: hand the question back so it can be sent again.
-            if (label is null && Input.Text.Length == 0)
-            {
-                Input.Text = typed;
-                Input.CaretIndex = typed.Length;
-            }
-            if (attachment is not null && _attachment is null) Attach(attachment);
+            AddCopy(bubble, bubble.Text);
+            if (place != Messages && problem is null) ((TextBlock)((StackPanel)bubble.Parent).Children[0]).Text = $"{provider.Name} · {started.Elapsed.TotalSeconds:0.0} s";
         }
         if (problem is null && answer.Length == 0) problem = $"{provider.Name} sent an empty answer.";
-        if (problem is not null) AddNote(problem);
-        ResizeOpen();
-        Scroll.ScrollToEnd();
-        Notify(problem is null ? $"{provider.Name} answered" : $"{provider.Name} needs a look", problem is null ? Ready : Failed, View.Chat);
+        if (problem is not null) AddNote(problem, place);
+        return new Answer(provider, keep && answer.Length > 0 ? answer.ToString() : null, problem is not null);
     }
 
     private void SetBusy(bool busy)
@@ -291,7 +363,7 @@ public partial class IslandWindow
         AiChip.IsEnabled = !busy;
     }
 
-    private TextBox AddBubble(string text, bool fromUser, string? name = null, Attachment? attachment = null)
+    private TextBox AddBubble(string text, bool fromUser, string? name = null, Attachment? attachment = null, Panel? place = null)
     {
         // A read-only TextBox, so the text can be selected and copied.
         var box = new TextBox
@@ -315,18 +387,20 @@ public partial class IslandWindow
             Background = fromUser ? (Brush)FindResource("Accent") : (Brush)FindResource("Raised"), MaxWidth = 470,
             HorizontalAlignment = fromUser ? HorizontalAlignment.Right : HorizontalAlignment.Left,
         };
-        Messages.Children.Add(bubble);
-        ChatChanged(bubble, fromUser ? 24 : -24);
+        place ??= Messages;
+        if (place != Messages) (bubble.HorizontalAlignment, bubble.MaxWidth) = (HorizontalAlignment.Stretch, double.PositiveInfinity);
+        place.Children.Add(bubble);
+        ChatChanged(bubble, fromUser ? 24 : place == Messages ? -24 : 0);
         return box;
     }
 
-    private TextBlock AddNote(string text)
+    private TextBlock AddNote(string text, Panel? place = null)
     {
         var note = new TextBlock
         {
             Text = text, Foreground = (Brush)FindResource("Muted"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 0, 6, 10),
         };
-        Messages.Children.Add(note);
+        (place ?? Messages).Children.Add(note);
         ChatChanged(note, 0);
         return note;
     }

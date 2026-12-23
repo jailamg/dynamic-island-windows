@@ -137,6 +137,12 @@ Test("large screenshot is made smaller", whole.PixelWidth == 2000 && whole.Pixel
 
 await CheckFilesAsync();
 
+var talk = new Conversation();
+var second = new ChatTurn(true, "two");
+talk.Add(new ChatTurn(true, "one"), [("a", "from a"), ("b", "from b")]);
+talk.Add(new ChatTurn(true, "nobody answered"), []);
+Test("side by side: each AI sees its own answers", string.Join("|", talk.For("b", second).Select(t => t.Text)) == "one|from b|two" && talk.For("a", second)[1].Text == "from a");
+Test("side by side: a third AI sees the first answer", talk.For("c", second)[1] is { Text: "from a", FromUser: false } && talk.For("c", second).Count == 3);
 Test("Markdown is shown as text", PlainText.From("## Title\n**Bold:** a\n*   one\n  * two") == "Title\nBold: a\n• one\n  • two");
 Test("code is left alone", PlainText.From("x = 2**3 * 4**2\n```\n* a **b**\n```") == "x = 2**3 * 4**2\n```\n* a **b**\n```");
 await CheckCalendarAsync();
