@@ -9,6 +9,22 @@ Chat works with Claude, ChatGPT and Gemini using your own API key, or with Ollam
 
 Developed by [jailamg](https://github.com/jailamg). This is an independent project. It is not made or endorsed by Apple, Microsoft, Anthropic, OpenAI, Google or Ollama.
 
+![The island open on Home, with music, the next event, a timer, files and a question box](docs/home.png)
+
+## Screenshots
+
+The bar while closed, and what you see when you point at it:
+
+![The closed bar with a song title, and the quick look below it](docs/hover.png)
+
+Chat with the AI you choose, and your calendar:
+
+![A short answer in Chat, and the Calendar view](docs/chat-calendar.png)
+
+Choose the colour, shape and finish:
+
+![Home in blue, white, purple and orange](docs/looks.png)
+
 ## Use
 
 1. Download `DynamicIsland.exe` from **Releases** and run it. Nothing needs to be installed. It needs 64-bit Windows 10 (1809) or later.

@@ -158,6 +158,7 @@ for (var i = 0; i < 9 * 9 * 9; i++) // every kind of colour
 Test($"every bar colour is easy to read (lowest contrast {worst:0.0})", worst >= 4.5);
 Test("a damaged look falls back to black", Look.From(new Settings { BarColour = "red!", BarShape = "9", BarFinish = "" }) == new Look(System.Windows.Media.Colors.Black, BarShape.Pill, BarFinish.Solid));
 Test("Markdown is shown as text", PlainText.From("## Title\n**Bold:** a\n*   one\n  * two") == "Title\nBold: a\n• one\n  • two");
+Test("the selection mark is not shown", PlainText.From("<selection>\na b\n</selection>") == "a b" && PlainText.From("use <selection> here") == "use <selection> here");
 Test("code is left alone", PlainText.From("x = 2**3 * 4**2\n```\n* a **b**\n```") == "x = 2**3 * 4**2\n```\n* a **b**\n```");
 await CheckCalendarAsync();
 
