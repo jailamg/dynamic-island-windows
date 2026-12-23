@@ -7,7 +7,7 @@ Point at it for a quick look, or click it to open Home, Chat, Calendar, Timer an
 
 Chat works with Claude, ChatGPT and Gemini using your own API key, or with Ollama on your PC for free.
 
-This is an independent project. It is not made or endorsed by Apple, Microsoft, Anthropic, OpenAI, Google or Ollama.
+Developed by [jailamg](https://github.com/jailamg). This is an independent project. It is not made or endorsed by Apple, Microsoft, Anthropic, OpenAI, Google or Ollama.
 
 ## Use
 
