@@ -1,0 +1,392 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using DynamicIsland.Ai;
+
+namespace DynamicIsland;
+
+/// <summary>The conversation, and what can be sent with a question.</summary>
+public partial class IslandWindow
+{
+    private readonly List<ChatTurn> _history = [];
+    private Attachment? _attachment;
+    private CancellationTokenSource? _reply;
+    private IChatProvider _provider;
+
+    // ---- Selected text and screenshots ----
+
+    private sealed record Attachment(string? Text, FileAttachment? File, string? Name = null, (string Label, string Prompt)[]? OwnActions = null)
+    {
+        public (string Label, string Prompt)[] Actions => OwnActions ?? (File is null ? TextActions : ImageActions);
+        /// <summary>What Send does when nothing is typed.</summary>
+        public (string Label, string Prompt) Default => OwnActions is null && File is null ? TextActions[^1] : Actions[0];
+    }
+
+    private const string SameLanguage = "Answer in the language most of the event titles are in.";
+
+    private static readonly (string Label, string Prompt)[] CalendarActions =
+    [
+        ("My day", "What do I have today? Mention the time and place of each event, and any that overlap. If there is nothing left today, say so and mention the next event. " + SameLanguage),
+        ("This week", "Give me a short overview of my next 7 days, day by day. Point out busy days and events that overlap. " + SameLanguage),
+        ("Free time", "When am I free in the next 5 days between 09:00 and 18:00? List the free times for each day. " + SameLanguage),
+    ];
+
+    private static readonly (string Label, string Prompt)[] TextActions =
+    [
+        ("Summarize", "Summarize this text briefly, in the same language as the text."),
+        ("Translate", "Translate this text to Malay. If it is already in Malay, translate it to English. Give only the translation."),
+        ("Fix writing", "Correct the spelling, grammar and wording of this text. Keep its language, meaning and tone. Give only the corrected text."),
+        ("Explain", "Explain this text simply, in the same language as the text."),
+    ];
+
+    private static readonly (string Label, string Prompt)[] ImageActions =
+    [
+        ("Explain", "Explain briefly what this shows. If it shows an error, say how to fix it."),
+        ("Summarize", "Summarize this briefly, in the language it is written in."),
+        ("Read text", "Write out the text in this exactly as it is, and nothing else."),
+        ("Translate", "Translate the text in this to Malay. If it is already in Malay, translate it to English. Give only the translation."),
+    ];
+
+    private async Task AskAboutSelectionAsync()
+    {
+        if (_capturing || _settingsWindow is not null) return;
+        if (_open && IsActive) { Input.Focus(); return; } // the island itself is in front: there is no other selection to read
+        _capturing = true;
+        string? text;
+        try { text = await SelectedText.CopyAsync(); }
+        finally { _capturing = false; }
+        if (text is not null) Attach(new Attachment(text, null));
+        Expand(View.Chat);
+        if (text is null)
+        {
+            AddNote("No selected text was found. Select some text in another app first. If that app runs as administrator, copy the text and paste it here instead.");
+        }
+    }
+
+    private async Task AskAboutScreenAsync()
+    {
+        if (_capturing || _settingsWindow is not null) return;
+        _capturing = true;
+        FileAttachment? image = null;
+        string? problem = null;
+        var wasOpen = _open;
+        try
+        {
+            ShowPeek(false);
+            Collapse();
+            Island.Visibility = Visibility.Hidden;
+            await Task.Delay(120); // until the island is really gone from the screen
+            image = await ScreenshotWindow.CaptureAsync();
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or System.Runtime.InteropServices.ExternalException or ArgumentException)
+        {
+            problem = "Windows did not allow a screenshot just now.";
+        }
+        finally { _capturing = false; Tick(); }
+        if (image is not null) Attach(new Attachment(null, image));
+        if (image is not null || problem is not null || wasOpen) Expand(image is not null || problem is not null ? View.Chat : null);
+        if (problem is not null) AddNote(problem);
+    }
+
+    private void Attach(Attachment? attachment)
+    {
+        _attachment = attachment;
+        AttachRow.Visibility = attachment is null ? Visibility.Collapsed : Visibility.Visible;
+        AttachActions.Children.Clear();
+        AttachImage.ImageSource = null;
+        if (attachment is not null)
+        {
+            AttachPicture.Visibility = attachment.File is { IsPdf: false } ? Visibility.Visible : Visibility.Collapsed;
+            if (attachment.File is { } file)
+            {
+                if (!file.IsPdf) AttachImage.ImageSource = ReadImage(file, 300);
+                AttachTitle.Text = attachment.Name ?? "Screenshot";
+                AttachDetail.Text = "Choose what to do, or type a question";
+            }
+            else
+            {
+                AttachTitle.Text = $"{attachment.Name ?? "Selected text"} · {attachment.Text!.Length:N0} characters";
+                AttachDetail.Text = Short(attachment.Text, 200);
+            }
+            foreach (var (label, prompt) in attachment.Actions)
+            {
+                AttachActions.Children.Add(Chip(label, async () => await SendAsync(label, prompt)));
+            }
+        }
+        if (_open && attachment is not null) Motion.Enter(AttachRow, 0, 14);
+        ResizeOpen(420, Motion.Bouncy);
+    }
+
+    private static System.Windows.Media.Imaging.BitmapImage ReadImage(FileAttachment image, int width)
+    {
+        var picture = new System.Windows.Media.Imaging.BitmapImage();
+        picture.BeginInit();
+        picture.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+        picture.DecodePixelWidth = width;
+        picture.StreamSource = new MemoryStream(image.Data);
+        picture.EndInit();
+        picture.Freeze();
+        return picture;
+    }
+
+    /// <summary>One line, for previews.</summary>
+    private static string Short(string text, int length)
+    {
+        var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return line.Length <= length ? line : line[..length].TrimEnd() + "…";
+    }
+
+    private void AttachRemove_Click(object sender, RoutedEventArgs e)
+    {
+        Attach(null);
+        Input.Focus();
+    }
+
+    private async void Screenshot_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        await AskAboutScreenAsync();
+    }
+
+    // ---- Chat ----
+
+    private void SelectProvider(IChatProvider p)
+    {
+        ShowAiRow(false);
+        if (!_settings.IsReady(p)) { OpenSettings(SettingsPage.Ai, p.Id); return; }
+        _provider = p;
+        _settings.Provider = p.Id;
+        SaveSettings();
+        ShowProvider();
+        Input.Focus();
+    }
+
+    private void ShowProvider()
+    {
+        var ready = _settings.IsReady(_provider);
+        AiName.Text = _provider.Name;
+        AiDot.Fill = ready ? Ready : Working;
+        AiChip.ToolTip = _settings.ModelFor(_provider) is { Length: > 0 } model ? $"{_provider.Name} · {model}" : _provider.Name;
+        Hint.Text = ready ? "Ask anything" : $"Connect {_provider.Name} to start";
+        ChatSetup.Content = $"Connect {_provider.Name}";
+        ChatSetup.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
+        ChatHelp.Text = (Hotkeys.All.ContainsKey(_settings.SelectionHotkey) ? $"Select text in any app and press {_settings.SelectionHotkey}. " : "")
+            + (Hotkeys.All.ContainsKey(_settings.ScreenshotHotkey) ? $"Press {_settings.ScreenshotHotkey} to ask about part of the screen." : "");
+        HomeShotHint.Text = Hotkeys.All.ContainsKey(_settings.ScreenshotHotkey) ? _settings.ScreenshotHotkey : "Select part of the screen";
+    }
+
+    private void AiChip_Click(object sender, RoutedEventArgs e) => ShowAiRow(AiRow.Visibility != Visibility.Visible);
+
+    private void ShowAiRow(bool show)
+    {
+        if (show == (AiRow.Visibility == Visibility.Visible)) return;
+        AiRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        AiRow.Children.Clear();
+        foreach (var p in show ? Providers.All : [])
+        {
+            var ready = _settings.IsReady(p);
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = p.Name, FontWeight = FontWeights.SemiBold });
+            text.Children.Add(new TextBlock
+            {
+                Text = !ready ? "Not connected" : _settings.ModelFor(p) is { Length: > 0 } model ? model : "Automatic model",
+                FontSize = 11.5, Opacity = 0.85, TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            var choice = new RadioButton { Content = text, Style = (Style)FindResource("Choice"), IsChecked = p == _provider };
+            System.Windows.Automation.AutomationProperties.SetName(choice, p.Name);
+            choice.Click += (_, _) => SelectProvider(p);
+            AiRow.Children.Add(choice);
+            Motion.Enter(choice, 0, 12, 320, 35 * AiRow.Children.Count);
+        }
+        ResizeOpen(420, Motion.Bouncy);
+    }
+
+    /// <summary>Sends what is typed, or a ready-made action on the attachment (its label is shown, its prompt is sent).</summary>
+    private async Task SendAsync(string? label = null, string? prompt = null)
+    {
+        var typed = Input.Text.Trim();
+        var attachment = _attachment;
+        if (_reply is not null || (typed.Length == 0 && attachment is null)) return;
+        if (typed.Length == 0 && label is null) (label, prompt) = attachment!.Default;
+        if (!_settings.IsReady(_provider)) { OpenSettings(SettingsPage.Ai, _provider.Id); return; }
+        var key = _settings.KeyFor(_provider.Id) ?? "";
+
+        var provider = _provider;
+        var ask = prompt ?? typed;
+        var question = new ChatTurn(true, attachment?.Text is { } selection ? $"{ask}\n\n{(attachment.Name is { } file ? $"File: {file}\n" : "")}<selection>\n{selection}\n</selection>" : ask, attachment?.File);
+        // An action button leaves a half-typed message alone.
+        if (label is null) Input.Clear();
+        Attach(null);
+        ShowAiRow(false);
+        ShowView(View.Chat);
+        AddBubble(label ?? typed, fromUser: true, attachment: attachment);
+        var status = AddNote($"{provider.Name} is thinking…");
+        Motion.Pulse(status, true);
+        TextBox? bubble = null;
+        var answer = new System.Text.StringBuilder();
+        string? problem = null;
+        var keep = true;
+
+        using var reply = _reply = new CancellationTokenSource();
+        SetBusy(true);
+        try
+        {
+            await provider.StreamAsync(key, _settings.ModelFor(provider), [.. _history, question], piece =>
+            {
+                if (reply.IsCancellationRequested || piece.Length == 0) return;
+                var follow = Scroll.VerticalOffset >= Scroll.ScrollableHeight - 24;
+                if (bubble is null)
+                {
+                    Messages.Children.Remove(status);
+                    bubble = AddBubble("", fromUser: false, provider.Name);
+                }
+                answer.Append(piece);
+                bubble.Text = PlainText.From(answer.ToString());
+                if (_view == View.Chat) ResizeOpen(260);
+                if (follow) Scroll.ScrollToEnd();
+            }, reply.Token);
+        }
+        catch (OperationCanceledException) { problem = "Stopped."; }
+        catch (ChatException e) { problem = e.Message; keep = e.KeepPartial; }
+        catch (Exception e) { problem = $"Something went wrong: {e.Message}"; keep = false; }
+
+        // "New chat" during a reply clears the conversation; this reply no longer belongs to it.
+        if (_reply != reply) return;
+        _reply = null;
+        SetBusy(false);
+
+        Messages.Children.Remove(status);
+        if (bubble is not null && answer.Length > 0) AddCopy(bubble, bubble.Text);
+        if (keep && answer.Length > 0)
+        {
+            _history.Add(question);
+            _history.Add(new ChatTurn(false, answer.ToString()));
+        }
+        else
+        {
+            // Nothing usable came back: hand the question back so it can be sent again.
+            if (label is null && Input.Text.Length == 0)
+            {
+                Input.Text = typed;
+                Input.CaretIndex = typed.Length;
+            }
+            if (attachment is not null && _attachment is null) Attach(attachment);
+        }
+        if (problem is null && answer.Length == 0) problem = $"{provider.Name} sent an empty answer.";
+        if (problem is not null) AddNote(problem);
+        ResizeOpen();
+        Scroll.ScrollToEnd();
+        Notify(problem is null ? $"{provider.Name} answered" : $"{provider.Name} needs a look", problem is null ? Ready : Failed, View.Chat);
+    }
+
+    private void SetBusy(bool busy)
+    {
+        Send.Content = busy ? "\uE71A" : "\uE74A";
+        Send.ToolTip = busy ? "Stop" : "Send (Enter)";
+        System.Windows.Automation.AutomationProperties.SetName(Send, busy ? "Stop" : "Send");
+        AiChip.IsEnabled = !busy;
+    }
+
+    private TextBox AddBubble(string text, bool fromUser, string? name = null, Attachment? attachment = null)
+    {
+        // A read-only TextBox, so the text can be selected and copied.
+        var box = new TextBox
+        {
+            Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent, Foreground = (Brush)FindResource("Text"), FontSize = 14,
+        };
+        // Let the wheel scroll the conversation instead of stopping at the bubble.
+        box.PreviewMouseWheel += (_, e) => { Scroll.ScrollToVerticalOffset(Scroll.VerticalOffset - e.Delta / 2.0); e.Handled = true; };
+        var content = new StackPanel();
+        if (name is not null)
+            content.Children.Add(new TextBlock { Text = name, Foreground = (Brush)FindResource("Muted"), FontSize = 11.5, Margin = new Thickness(2, 0, 0, 2) });
+        if (attachment?.File is { IsPdf: false } image)
+            content.Children.Add(new Image { Source = ReadImage(image, 520), MaxWidth = 260, MaxHeight = 130, Margin = new Thickness(0, 2, 0, 6), HorizontalAlignment = HorizontalAlignment.Left });
+        content.Children.Add(box);
+        if ((attachment?.Name ?? (attachment?.Text is { } quoted ? Short(quoted, 160) : null)) is { } source)
+            content.Children.Add(new TextBlock { Text = source, Foreground = Brushes.White, Opacity = 0.75, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 4, 2, 0) });
+        var bubble = new Border
+        {
+            Child = content, CornerRadius = fromUser ? new CornerRadius(18, 18, 5, 18) : new CornerRadius(18, 18, 18, 5), Padding = new Thickness(11, 8, 11, 9), Margin = new Thickness(0, 0, 0, 8),
+            Background = fromUser ? (Brush)FindResource("Accent") : (Brush)FindResource("Raised"), MaxWidth = 470,
+            HorizontalAlignment = fromUser ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+        };
+        Messages.Children.Add(bubble);
+        ChatChanged(bubble, fromUser ? 24 : -24);
+        return box;
+    }
+
+    private TextBlock AddNote(string text)
+    {
+        var note = new TextBlock
+        {
+            Text = text, Foreground = (Brush)FindResource("Muted"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 0, 6, 10),
+        };
+        Messages.Children.Add(note);
+        ChatChanged(note, 0);
+        return note;
+    }
+
+    /// <summary>Lets a new message slide in and the island grow with it.</summary>
+    private void ChatChanged(UIElement added, double fromSide)
+    {
+        ChatEmpty.Visibility = Visibility.Collapsed;
+        if (!_open || _view != View.Chat) return;
+        NewChat.Visibility = Visibility.Visible;
+        Motion.Enter(added, fromSide, 10);
+        ResizeOpen();
+        Scroll.ScrollToEnd();
+    }
+
+    private void AddCopy(TextBox box, string text)
+    {
+        var copy = new Button { Content = "Copy", Style = (Style)FindResource("FlatButton"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(-5, 3, 0, -3) };
+        copy.Click += async (_, _) =>
+        {
+            try { Clipboard.SetDataObject(text, true); copy.Content = "Copied"; }
+            catch (System.Runtime.InteropServices.ExternalException) { copy.Content = "Could not copy"; }
+            await Task.Delay(1500);
+            copy.Content = "Copy";
+        };
+        ((StackPanel)box.Parent).Children.Add(copy);
+    }
+
+    private async void Send_Click(object sender, RoutedEventArgs e)
+    {
+        if (_reply is not null) _reply.Cancel(); else await SendAsync();
+    }
+
+    private void NewChat_Click(object sender, RoutedEventArgs e) => StartNewChat();
+
+    private void StartNewChat()
+    {
+        var running = _reply;
+        _reply = null;
+        running?.Cancel();
+        SetBusy(false);
+        _history.Clear();
+        Messages.Children.Clear();
+        ChatEmpty.Visibility = Visibility.Visible;
+        Attach(null);
+        ShowView(View.Chat);
+        Motion.Enter(ChatEmpty, 0, 12);
+        Input.Focus();
+    }
+
+    private async void Input_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+        e.Handled = true;
+        await SendAsync();
+    }
+
+    private void Input_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        Hint.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_open) Dispatcher.BeginInvoke(() => ResizeOpen(220), DispatcherPriority.Loaded); // a long question makes the bar grow
+    }
+}

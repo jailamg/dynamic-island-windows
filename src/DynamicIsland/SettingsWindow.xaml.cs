@@ -1,107 +1,244 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using DynamicIsland.Ai;
 
 namespace DynamicIsland;
 
+public enum SettingsPage { Ai, Calendar, Shortcuts }
+
+/// <summary>Settings are stored as soon as they are changed, so there is nothing to save or cancel.</summary>
 public partial class SettingsWindow : Window
 {
-    private sealed record Row(IChatProvider Provider, PasswordBox Key, CheckBox Remove, ComboBox Model);
+    private static readonly (string Text, int Minutes)[] Reminders = [("Off", 0), ("5 min", 5), ("10 min", 10), ("15 min", 15), ("30 min", 30)];
 
-    private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x5F, 0x5F, 0x64));
     private readonly Settings _settings;
-    private readonly List<Row> _rows = [];
-    private readonly List<CalendarLink> _calendars;
-    private static readonly (string Text, int Minutes)[] Reminders = [("Off", 0), ("5 minutes", 5), ("10 minutes", 10), ("15 minutes", 15), ("30 minutes", 30)];
     private readonly CancellationTokenSource _closing = new();
+    private readonly List<(IChatProvider Provider, Action<bool> Open)> _cards = [];
 
-    public bool Saved { get; private set; }
+    /// <summary>Puts the chosen shortcuts to use; returns one that another program already has, or null.</summary>
+    public Func<string?>? TryShortcuts { get; init; }
 
-    public SettingsWindow(Settings settings)
+    public SettingsWindow(Settings settings, SettingsPage page = SettingsPage.Ai, string? provider = null)
     {
         InitializeComponent();
         _settings = settings;
-        MaxHeight = SystemParameters.WorkArea.Height - 20;
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height - 20);
         foreach (var p in Providers.All) AddProvider(p);
-        _calendars = [.. settings.Calendars];
+        // Show the one that was asked for, or else the first that still needs a key.
+        OpenCard(Providers.All.FirstOrDefault(p => p.Id == provider) ?? Providers.All.FirstOrDefault(p => !settings.IsReady(p)));
         ShowCalendars();
-        RemindBox.ItemsSource = Reminders.Select(r => r.Text).ToList();
-        RemindBox.SelectedIndex = Math.Max(0, Array.FindIndex(Reminders, r => r.Minutes == settings.RemindBefore));
-        HotkeyBox.ItemsSource = Hotkeys.All.Keys;
-        SelectionBox.ItemsSource = ScreenshotBox.ItemsSource = Hotkeys.All.Keys.Append(Hotkeys.Off).ToList();
-        HotkeyBox.SelectedItem = Hotkeys.All.ContainsKey(settings.Hotkey) ? settings.Hotkey : Hotkeys.Default;
-        SelectionBox.SelectedItem = Hotkeys.All.ContainsKey(settings.SelectionHotkey) ? settings.SelectionHotkey : Hotkeys.Off;
-        ScreenshotBox.SelectedItem = Hotkeys.All.ContainsKey(settings.ScreenshotHotkey) ? settings.ScreenshotHotkey : Hotkeys.Off;
+        foreach (var (text, minutes) in Reminders)
+        {
+            var choice = new RadioButton { Content = text, Style = (Style)FindResource("Choice"), IsChecked = minutes == settings.RemindBefore };
+            AutomationProperties.SetName(choice, $"Remind: {text}");
+            choice.Checked += (_, _) => { _settings.RemindBefore = minutes; Store(); };
+            RemindChoices.Children.Add(choice);
+        }
+        AddShortcut("Open the island", "From any app", settings.Hotkey, false, k => _settings.Hotkey = k);
+        AddShortcut("Ask about selected text", "Select text first, then press it", settings.SelectionHotkey, true, k => _settings.SelectionHotkey = k);
+        AddShortcut("Ask about the screen", "Then drag over the part you mean", settings.ScreenshotHotkey, true, k => _settings.ScreenshotHotkey = k);
+        ((RadioButton)Pages.Children[(int)page]).IsChecked = true;
+
+        SourceInitialized += (_, _) => Native.DarkTitleBar(new WindowInteropHelper(this).Handle);
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && Keyboard.FocusedElement is not ComboBoxItem) Close(); };
         Closed += (_, _) => _closing.Cancel();
     }
 
+    private void Page_Checked(object sender, RoutedEventArgs e)
+    {
+        var page = Pages.Children.IndexOf((UIElement)sender);
+        for (var i = 0; i < PageHost.Children.Count; i++) PageHost.Children[i].Visibility = i == page ? Visibility.Visible : Visibility.Collapsed;
+        Motion.To(PageMove, TranslateTransform.YProperty, page * 38, 420, Motion.Bouncy);
+        Motion.Enter(PageHost, 0, 18, 380);
+    }
+
+    /// <summary>Returns false when the settings could not be written.</summary>
+    private bool Store()
+    {
+        try { _settings.Save(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            SavedText.Text = $"Could not save: {e.Message}";
+            SavedText.Foreground = (Brush)FindResource("Orange");
+            return false;
+        }
+        SavedText.Text = "Saved";
+        SavedText.Foreground = (Brush)FindResource("Green");
+        Motion.Enter(SavedText, 0, 6);
+        return true;
+    }
+
+    // ---- AI ----
+
     private void AddProvider(IChatProvider p)
     {
-        var hasKey = _settings.KeyFor(p.Id) is not null;
-        ProviderList.Children.Add(new TextBlock { Text = p.Name, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) });
-        var note = new TextBlock { Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap };
-        if (p.Note is not null) note.Inlines.Add(p.Note + " ");
+        var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 7, 0) };
+        var state = new TextBlock { Foreground = (Brush)FindResource("Muted"), VerticalAlignment = VerticalAlignment.Center };
+        var turn = new RotateTransform();
+        var arrow = new TextBlock
+        {
+            Text = "\uE70D", FontFamily = (FontFamily)FindResource("Icons"), FontSize = 11, Foreground = (Brush)FindResource("Muted"), VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(14, 0, 0, 0), RenderTransform = turn, RenderTransformOrigin = new Point(0.5, 0.5),
+        };
+        var right = new StackPanel { Orientation = Orientation.Horizontal };
+        right.Children.Add(dot);
+        right.Children.Add(state);
+        right.Children.Add(arrow);
+        DockPanel.SetDock(right, Dock.Right);
+        var top = new DockPanel { Background = Brushes.Transparent };
+        top.Children.Add(right);
+        top.Children.Add(new TextBlock { Text = p.Name, FontSize = 16, FontWeight = FontWeights.SemiBold });
+        var header = new Button { Content = top, Style = (Style)FindResource("Card"), Padding = new Thickness(18, 14, 18, 14), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(header, $"{p.Name} settings");
+
+        var body = new StackPanel { Margin = new Thickness(19, 2, 19, 17), Visibility = Visibility.Collapsed };
+        var note = new TextBlock { Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, LineHeight = 19 };
+        if (p.Note is not null) note.Inlines.Add(p.Note + "  ");
         if (p.KeyUrl is { } url)
         {
-            var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run($"Get a {p.Name} key"));
-            link.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            var link = new Hyperlink(new Run($"Get a {p.Name} key"));
+            link.Click += (_, _) => OpenLink(url);
             note.Inlines.Add(link);
         }
-        ProviderList.Children.Add(note);
+        body.Children.Add(note);
 
-        var key = new PasswordBox { Padding = new Thickness(6, 5, 6, 5) };
-        System.Windows.Automation.AutomationProperties.SetName(key, $"{p.Name} API key");
-        if (p.NeedsKey) ProviderList.Children.Add(Label(hasKey ? "API key (saved; leave empty to keep it)" : "API key"));
-        if (p.NeedsKey) ProviderList.Children.Add(key);
-        var remove = new CheckBox { Content = "Remove the saved key", Margin = new Thickness(0, 6, 0, 0), Visibility = hasKey ? Visibility.Visible : Visibility.Collapsed };
-        ProviderList.Children.Add(remove);
+        var status = new TextBlock { Foreground = (Brush)FindResource("Muted"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+        void Say(string text) { status.Text = text; status.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
 
-        ProviderList.Children.Add(Label(p.DefaultModel.Length > 0 ? "Model" : "Model (leave empty to pick one automatically)"));
-        var model = new ComboBox { IsEditable = true, Text = _settings.ModelFor(p), Padding = new Thickness(6, 5, 6, 5) };
-        System.Windows.Automation.AutomationProperties.SetName(model, $"{p.Name} model");
-        var load = new Button { Content = "Load models", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(8, 0, 0, 0) };
-        var line = new DockPanel();
-        DockPanel.SetDock(load, Dock.Right);
-        line.Children.Add(load);
-        line.Children.Add(model);
-        ProviderList.Children.Add(line);
-        var status = new TextBlock { Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
-        ProviderList.Children.Add(status);
-
-        load.Click += async (_, _) =>
+        var key = new PasswordBox { Height = 37, Style = (Style)FindResource("SecretField") };
+        AutomationProperties.SetName(key, $"{p.Name} key box");
+        var connect = new Button { Content = "Connect", Height = 37, Style = (Style)FindResource("PrimaryButton"), Margin = new Thickness(8, 0, 0, 0) };
+        AutomationProperties.SetName(connect, $"Connect {p.Name}");
+        var remove = new Button { Content = "Remove key", Style = (Style)FindResource("FlatButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-11, 6, 0, 0) };
+        AutomationProperties.SetName(remove, $"Remove {p.Name} key");
+        var keyLabel = Label("");
+        if (p.NeedsKey)
         {
-            var useKey = !p.NeedsKey ? "" : key.Password.Trim() is { Length: > 0 } typed ? typed : _settings.KeyFor(p.Id);
-            if (useKey is null) { status.Text = "Enter the API key first."; return; }
-            load.IsEnabled = false;
-            status.Text = p.NeedsKey ? "Checking the key…" : "Looking for models…";
+            body.Children.Add(keyLabel);
+            var line = new DockPanel();
+            DockPanel.SetDock(connect, Dock.Right);
+            line.Children.Add(connect);
+            line.Children.Add(key);
+            body.Children.Add(line);
+        }
+
+        var modelLabel = Label(p.DefaultModel.Length > 0 ? "Model" : "Model (leave empty to let the app choose)");
+        var model = new ComboBox { IsEditable = true, Text = _settings.ModelFor(p) };
+        AutomationProperties.SetName(model, $"{p.Name} model");
+        body.Children.Add(modelLabel);
+        body.Children.Add(model);
+        body.Children.Add(status);
+        if (p.NeedsKey) body.Children.Add(remove);
+
+        void ShowState()
+        {
+            var ready = _settings.IsReady(p);
+            dot.Fill = (Brush)FindResource(ready ? "Green" : "Orange");
+            state.Text = !p.NeedsKey ? "On this PC" : ready ? "Connected" : "Not connected";
+            keyLabel.Text = ready ? "API key (saved). Paste a new one to replace it." : "API key";
+            connect.Content = ready ? "Replace" : "Connect";
+            remove.Visibility = modelLabel.Visibility = model.Visibility = Visibility.Visible;
+            if (!ready) remove.Visibility = modelLabel.Visibility = model.Visibility = Visibility.Collapsed;
+            if (!p.NeedsKey) remove.Visibility = Visibility.Collapsed;
+        }
+
+        var loaded = false;
+        async Task LoadModelsAsync()
+        {
+            if (p.NeedsKey && _settings.KeyFor(p.Id) is null) return;
+            loaded = true;
+            Say(p.NeedsKey ? "Checking the key…" : "Looking for models…");
             try
             {
-                var models = await p.ListModelsAsync(useKey, _closing.Token);
+                var models = await p.ListModelsAsync(_settings.KeyFor(p.Id) ?? "", _closing.Token);
                 var current = model.Text;
                 model.ItemsSource = models;
                 model.Text = current;
-                status.Text = (p.NeedsKey ? "The key works. " : $"{p.Name} is running. ") + $"{models.Count} models to choose from.";
+                Say(p.NeedsKey ? "The key works." : models.Count == 0 ? $"{p.Name} is running, but has no models yet." : $"{p.Name} is running.");
             }
             catch (OperationCanceledException) { }
-            catch (ChatException e) { status.Text = e.Message; }
-            catch (Exception e) { status.Text = $"Something went wrong: {e.Message}"; }
-            load.IsEnabled = true;
-        };
-        _rows.Add(new Row(p, key, remove, model));
+            catch (ChatException e) { loaded = false; Say(e.Message); }
+            catch (Exception e) { loaded = false; Say($"Something went wrong: {e.Message}"); }
+        }
+
+        async Task ConnectAsync()
+        {
+            if (key.Password.Trim().Length == 0) { Say("Paste the key first."); return; }
+            _settings.SetKey(p.Id, key.Password);
+            // The first AI that is connected becomes the one that answers.
+            if (Providers.All.FirstOrDefault(x => x.Id == _settings.Provider) is not { } current || !_settings.IsReady(current)) _settings.Provider = p.Id;
+            if (!Store()) return;
+            key.Clear();
+            ShowState();
+            connect.IsEnabled = false;
+            await LoadModelsAsync();
+            connect.IsEnabled = true;
+        }
+
+        void StoreModel()
+        {
+            var name = model.Text.Trim();
+            var before = _settings.Models.GetValueOrDefault(p.Id);
+            // Only a changed model is stored, so an untouched one follows the app's default in later versions.
+            if (name.Length == 0 || name == p.DefaultModel) _settings.Models.Remove(p.Id); else _settings.Models[p.Id] = name;
+            if (_settings.Models.GetValueOrDefault(p.Id) != before) Store();
+        }
+
+        connect.Click += async (_, _) => await ConnectAsync();
+        key.KeyDown += async (_, e) => { if (e.Key == Key.Enter && connect.IsEnabled) await ConnectAsync(); };
+        remove.Click += (_, _) => { _settings.SetKey(p.Id, null); Store(); model.ItemsSource = null; model.Text = _settings.ModelFor(p); loaded = false; Say("The key was removed."); ShowState(); };
+        model.DropDownOpened += async (_, _) => { if (!loaded) await LoadModelsAsync(); };
+        model.DropDownClosed += (_, _) => StoreModel();
+        model.LostKeyboardFocus += (_, _) => { if (!model.IsDropDownOpen) StoreModel(); };
+        Closing += (_, _) => StoreModel();
+
+        void Open(bool open)
+        {
+            if (open == (body.Visibility == Visibility.Visible)) return;
+            body.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            Motion.To(turn, RotateTransform.AngleProperty, open ? 180 : 0, 380, Motion.Bouncy);
+            if (!open) return;
+            Motion.Enter(body, 0, -10, 360);
+            if (!loaded) _ = LoadModelsAsync();
+        }
+        header.Click += (_, _) => OpenCard(body.Visibility == Visibility.Visible ? null : p);
+        _cards.Add((p, Open));
+        ShowState();
+
+        var card = new StackPanel();
+        card.Children.Add(header);
+        card.Children.Add(body);
+        ProviderList.Children.Add(new Border { Child = card, Background = (Brush)FindResource("Raised"), CornerRadius = new CornerRadius(18), Margin = new Thickness(0, 0, 0, 10) });
     }
+
+    /// <summary>One card is open at a time.</summary>
+    private void OpenCard(IChatProvider? provider)
+    {
+        foreach (var (p, open) in _cards) open(p == provider);
+    }
+
+    private TextBlock Label(string text) => new() { Text = text, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 13, 0, 5) };
+
+    // ---- Calendar ----
 
     private void ShowCalendars()
     {
         CalendarList.Children.Clear();
-        foreach (var calendar in _calendars)
+        if (_settings.Calendars.Count == 0) CalendarList.Children.Add(new TextBlock { Text = "None yet. Paste a link below to add one.", Foreground = (Brush)FindResource("Muted") });
+        foreach (var calendar in _settings.Calendars)
         {
-            var remove = new Button { Content = "Remove", Padding = new Thickness(12, 4, 12, 4) };
-            System.Windows.Automation.AutomationProperties.SetName(remove, $"Remove {calendar.Name}");
-            remove.Click += (_, _) => { _calendars.Remove(calendar); ShowCalendars(); };
-            var line = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+            var remove = new Button { Content = "Remove", Style = (Style)FindResource("Chip"), Margin = new Thickness(0) };
+            AutomationProperties.SetName(remove, $"Remove {calendar.Name}");
+            remove.Click += (_, _) => { _settings.Calendars.Remove(calendar); Store(); ShowCalendars(); };
+            var line = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
             DockPanel.SetDock(remove, Dock.Right);
             line.Children.Add(remove);
+            line.Children.Add(new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = (Brush)FindResource("Green"), Margin = new Thickness(2, 1, 10, 0), VerticalAlignment = VerticalAlignment.Center });
             line.Children.Add(new TextBlock { Text = calendar.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0) });
             CalendarList.Children.Add(line);
         }
@@ -109,77 +246,66 @@ public partial class SettingsWindow : Window
 
     private async void CalendarAdd_Click(object sender, RoutedEventArgs e) => await AddCalendarAsync();
 
-    private async Task<bool> AddCalendarAsync()
+    private async void CalendarBox_KeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Enter && CalendarAdd.IsEnabled) await AddCalendarAsync();
+    }
+
+    private async Task AddCalendarAsync()
+    {
+        void Say(string text) { CalendarStatus.Text = text; CalendarStatus.Visibility = Visibility.Visible; }
         var link = CalendarBox.Password.Trim();
-        if (link.Length == 0) { CalendarStatus.Text = "Paste the link first."; return false; }
-        if (_calendars.Any(c => Settings.Decrypt(c.EncryptedLink) == link)) { CalendarStatus.Text = "This calendar is already added."; return false; }
+        if (link.Length == 0) { Say("Paste the link first."); return; }
+        if (_settings.CalendarLinks().Contains(link)) { Say("This calendar is already added."); return; }
         CalendarAdd.IsEnabled = false;
-        CalendarStatus.Text = "Checking the link…";
+        Say("Checking the link…");
         try
         {
             var (name, entries) = await CalendarFeed.LoadAsync(link, _closing.Token);
-            _calendars.Add(new CalendarLink(name, Settings.Encrypt(link)));
+            _settings.Calendars.Add(new CalendarLink(name, Settings.Encrypt(link)));
+            Store();
             ShowCalendars();
             CalendarBox.Clear();
-            CalendarStatus.Text = $"Added. {(entries.Count == 1 ? "1 event" : $"{entries.Count} events")} in the next {CalendarFeed.Days} days. Press Save to keep it.";
-            return true;
+            Say($"Added. {(entries.Count == 1 ? "1 event" : $"{entries.Count} events")} in the next {CalendarFeed.Days} days.");
         }
-        catch (OperationCanceledException) { return false; }
-        catch (ChatException ex) { CalendarStatus.Text = ex.Message; return false; }
-        finally { CalendarAdd.IsEnabled = true; }
+        catch (OperationCanceledException) { }
+        catch (ChatException ex) { Say(ex.Message); }
+        CalendarAdd.IsEnabled = true;
     }
 
-    private void GoogleCalendar_Click(object sender, RoutedEventArgs e) =>
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://calendar.google.com/calendar/r/settings") { UseShellExecute = true });
+    private void GoogleCalendar_Click(object sender, RoutedEventArgs e) => OpenLink("https://calendar.google.com/calendar/r/settings");
 
-    private static TextBlock Label(string text) => new() { Text = text, Margin = new Thickness(0, 6, 0, 4) };
+    private static void OpenLink(string link) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true });
 
-    private async void Save_Click(object sender, RoutedEventArgs e)
+    // ---- Shortcuts ----
+
+    private void AddShortcut(string name, string help, string current, bool canBeOff, Action<string> set)
     {
-        string open = (string)HotkeyBox.SelectedItem, selection = (string)SelectionBox.SelectedItem, screenshot = (string)ScreenshotBox.SelectedItem;
-        if (open == selection || open == screenshot || (selection == screenshot && selection != Hotkeys.Off))
+        var box = new ComboBox { ItemsSource = canBeOff ? Hotkeys.All.Keys.Append(Hotkeys.Off).ToList() : Hotkeys.All.Keys.ToList(), Width = 180 };
+        box.SelectedItem = Hotkeys.All.ContainsKey(current) ? current : canBeOff ? Hotkeys.Off : Hotkeys.Default;
+        AutomationProperties.SetName(box, $"Shortcut: {name}");
+        box.SelectionChanged += (_, e) =>
         {
-            ShowError("Each shortcut must be different.");
-            return;
-        }
-        // A link that was pasted but not added yet is meant to be saved too.
-        if (CalendarBox.Password.Trim().Length > 0)
-        {
-            if (!CalendarAdd.IsEnabled) return; // still being checked
-            if (!await AddCalendarAsync())
+            var before = (string?)e.RemovedItems.Cast<object>().FirstOrDefault();
+            var key = (string)box.SelectedItem;
+            var used = key != Hotkeys.Off && ShortcutList.Children.OfType<DockPanel>().SelectMany(l => l.Children.OfType<ComboBox>()).Any(b => b != box && (string)b.SelectedItem == key);
+            if (used && before is not null)
             {
-                if (IsLoaded) ShowError($"The calendar was not added: {CalendarStatus.Text}");
+                box.SelectedItem = before;
+                ShortcutStatus.Text = $"{key} is already used above. Each shortcut must be different.";
                 return;
             }
-        }
-        (_settings.Calendars, _settings.RemindBefore) = (_calendars, Reminders[RemindBox.SelectedIndex].Minutes);
-        foreach (var row in _rows)
-        {
-            if (row.Key.Password.Trim().Length > 0) _settings.SetKey(row.Provider.Id, row.Key.Password);
-            else if (row.Remove.IsChecked == true) _settings.SetKey(row.Provider.Id, null);
-
-            var model = row.Model.Text.Trim();
-            // Only a changed model is stored, so an untouched one follows the app's default in later versions.
-            if (model.Length == 0 || model == row.Provider.DefaultModel) _settings.Models.Remove(row.Provider.Id);
-            else _settings.Models[row.Provider.Id] = model;
-        }
-        (_settings.Hotkey, _settings.SelectionHotkey, _settings.ScreenshotHotkey) = (open, selection, screenshot);
-        try { _settings.Save(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ShowError($"Could not save: {ex.Message}");
-            return;
-        }
-        Saved = true;
-        Close();
+            set(key);
+            Store();
+            ShortcutStatus.Text = TryShortcuts?.Invoke() is { } taken ? $"{taken} is used by another program, so it will not work here. Choose another one." : "";
+        };
+        var line = new DockPanel { Margin = new Thickness(0, ShortcutList.Children.Count == 0 ? 0 : 14, 0, 0) };
+        DockPanel.SetDock(box, Dock.Right);
+        line.Children.Add(box);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = name, FontSize = 14 });
+        text.Children.Add(new TextBlock { Text = help, Foreground = (Brush)FindResource("Muted"), FontSize = 12.5 });
+        line.Children.Add(text);
+        ShortcutList.Children.Add(line);
     }
-
-    private void ShowError(string text)
-    {
-        ErrorText.Text = text;
-        ErrorText.Visibility = Visibility.Visible;
-    }
-
-    private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
 }

@@ -68,6 +68,16 @@ internal static partial class Native
         keybd_event(ctrl, 0, up, 0);
     }
 
+    [LibraryImport("dwmapi.dll")]
+    private static partial int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
+
+    /// <summary>A dark title bar, where Windows supports it.</summary>
+    public static void DarkTitleBar(nint hwnd)
+    {
+        var on = 1;
+        _ = DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int));
+    }
+
     [LibraryImport("shell32.dll")]
     private static partial int SHQueryUserNotificationState(out int state);
 
