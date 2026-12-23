@@ -3,7 +3,9 @@
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- The Windows 10 version adds the API for what is playing -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
@@ -11,7 +13,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>DynamicIsland</AssemblyName>
     <Product>Dynamic Island</Product>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
 
     <!-- Publish as ONE exe that runs without installing .NET -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

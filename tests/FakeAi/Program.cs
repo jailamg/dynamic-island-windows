@@ -1,12 +1,22 @@
 // A local stand-in for the Claude, OpenAI and Ollama APIs, so the app can be tested without keys or cost.
 //   dotnet run          runs the checks
+//   dotnet run -- player plays two silent test tracks, to try the media controls
+//   dotnet run -- media  checks the media controls on those tracks, without opening a window
 //   dotnet run -- serve keeps the server running for a debug build of the app (see README)
 // The last user message picks the behaviour: "refuse", "cut", "drop", "slow", otherwise a normal answer.
 // The key "bad" is rejected, "limit" gets a 429, "broke" gets OpenAI's no-credit error.
+using System.IO;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using DynamicIsland;
 using DynamicIsland.Ai;
+using Windows.Media.Core;
+using Windows.Media.Playback;
+using Windows.Storage.Streams;
+
+if (args.Contains("media")) return await CheckMediaAsync();
+if (args.Contains("player")) { await PlayAsync(); return 0; }
 
 const string Url = "http://localhost:5599";
 var lastBody = "";
@@ -48,6 +58,22 @@ foreach (var p in new[] { claude, openai, ollama })
 Report(ollama, "picks the SEA-LION model", JsonDocument.Parse(lastBody).RootElement.GetProperty("model").GetString() == "x/SEA-LION:latest");
 await Check(ollama, "error partway", "ok", "fail", error: "out of memory");
 await Check(new OllamaProvider("http://localhost:5598"), "not running", "ok", "hello", error: "is not running");
+
+// Timer, with a clock the test controls
+var clock = 0L;
+var timer = new CountdownTimer(() => clock);
+timer.Start(TimeSpan.FromMinutes(5));
+Test("timer starts", timer.Text == "5:00" && timer.State == TimerState.Running);
+clock += 60_500; Test("timer counts", timer.Text == "4:00" && !timer.CheckFinished());
+timer.Pause(); clock += 999_000; Test("pause holds", timer.Text == "4:00" && !timer.CheckFinished());
+timer.Resume(); timer.Add(TimeSpan.FromMinutes(1)); Test("resume and +1 min", timer.Text == "5:00");
+clock += 299_499; Test("last moment", timer.Text == "0:01" && !timer.CheckFinished());
+clock += 1; Test("finishes once", timer.CheckFinished() && !timer.CheckFinished() && timer.State == TimerState.Finished);
+timer.Start(TimeSpan.FromMinutes(90)); Test("hours", timer.Text == "1:30:00");
+timer.Cancel(); Test("cancel", timer.State == TimerState.Idle && !timer.CheckFinished());
+Test("minutes typed", CountdownTimer.ParseMinutes(" 1,5 ") == TimeSpan.FromSeconds(90) && CountdownTimer.ParseMinutes("15") == TimeSpan.FromMinutes(15)
+    && new[] { "", "0", "-5", "abc", "1000", "." }.All(s => CountdownTimer.ParseMinutes(s) is null));
+
 await Check(claude, "refusal", "ok", "refuse", error: "declined");
 await Check(openai, "no credit", "broke", "hello", error: "no API credit");
 await Check(new OpenAiProvider("http://localhost:5598"), "server down", "ok", "hello", error: "Could not reach");
@@ -72,6 +98,79 @@ async Task Check(IChatProvider p, string name, string key, string message, strin
     catch (Exception e) { problem = e.GetType().Name + ": " + e.Message; }
     if (problem is null && text is not null && got.ToString() != text) problem = $"text was '{got}'";
     Report(p, name, problem is null, problem);
+}
+
+void Test(string name, bool ok)
+{
+    if (!ok) failed++;
+    Console.WriteLine($"{(ok ? "ok  " : "FAIL")} Timer: {name}");
+}
+
+static async Task<int> CheckMediaAsync()
+{
+    _ = PlayAsync();
+    var ready = new TaskCompletionSource<MediaControl>();
+    var ui = new Thread(() =>
+    {
+        var control = new MediaControl(System.Windows.Threading.Dispatcher.CurrentDispatcher);
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(async () => { await control.StartAsync(); ready.SetResult(control); });
+        System.Windows.Threading.Dispatcher.Run();
+    }) { IsBackground = true };
+    ui.SetApartmentState(ApartmentState.STA);
+    ui.Start();
+    var media = await ready.Task;
+    var bad = 0;
+
+    async Task Expect(string name, Func<NowPlaying, bool> ok)
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            if (media.Current is { } now && now.Title.StartsWith("Test Track") && ok(now)) { Console.WriteLine($"ok   Media: {name}"); return; }
+            await Task.Delay(100);
+        }
+        bad++;
+        Console.WriteLine($"FAIL Media: {name}: {media.Current}");
+    }
+
+    await Expect("shows the track, artist and picture", n => n is { Title: "Test Track One", Artist: "Fake Artist", Playing: true, CanNext: true, Art: not null });
+    // Another app's music may be the current one: leave that alone.
+    if (bad > 0) { Console.WriteLine("Stopped: the test track is not the current media."); return bad; }
+    await media.NextAsync(); await Expect("next", n => n is { Title: "Test Track Two", CanPrevious: true });
+    await media.PreviousAsync(); await Expect("previous", n => n.Title == "Test Track One");
+    await media.ToggleAsync(); await Expect("pause", n => !n.Playing);
+    await media.ToggleAsync(); await Expect("play", n => n.Playing);
+    return bad;
+}
+
+static async Task PlayAsync()
+{
+    // 60 seconds of silence as a WAV file in memory
+    const int rate = 8000, size = rate * 60;
+    var wav = new MemoryStream();
+    using (var w = new BinaryWriter(wav, Encoding.ASCII, leaveOpen: true))
+    {
+        w.Write("RIFF"u8); w.Write(36 + size); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1);
+        w.Write(rate); w.Write(rate); w.Write((short)1); w.Write((short)8); w.Write("data"u8); w.Write(size);
+        w.Write(Enumerable.Repeat((byte)128, size).ToArray());
+    }
+    var list = new MediaPlaybackList();
+    foreach (var n in new[] { "One", "Two" })
+    {
+        var item = new MediaPlaybackItem(MediaSource.CreateFromStream(new MemoryStream(wav.ToArray()).AsRandomAccessStream(), "audio/wav"));
+        var display = item.GetDisplayProperties();
+        display.Type = Windows.Media.MediaPlaybackType.Music;
+        display.MusicProperties.Title = "Test Track " + n;
+        display.MusicProperties.Artist = "Fake Artist";
+        var picture = await Windows.Storage.StorageFile.GetFileFromPathAsync(@"C:\Windows\Web\Wallpaper\Windows\img0.jpg");
+        display.Thumbnail = RandomAccessStreamReference.CreateFromFile(picture);
+        item.ApplyDisplayProperties(display);
+        list.Items.Add(item);
+    }
+    var player = new MediaPlayer { Source = list };
+    player.Play();
+    Console.WriteLine("Playing two silent tracks for a minute.");
+    await Task.Delay(60_000);
+    GC.KeepAlive(player);
 }
 
 void Report(IChatProvider p, string name, bool ok, string? detail = null)
