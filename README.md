@@ -42,6 +42,8 @@ Choose the colour, shape and finish:
 - **Look:** in Settings, choose a colour (or your own), a shape (Pill, Notch or Block) and a finish (Solid, Gradient or See-through).
   The bar changes as you choose, and text and icons adapt so they stay easy to read.
 - **Start with Windows:** turn it on in Settings, General. It is off until you do.
+- **Updates:** the app looks for a new version on GitHub once a day and tells you once. It is installed only when you click **Update** in Settings, General,
+  where you can also turn the daily look off. Versions before 1.1 cannot do this, so download the new one yourself that time.
 - **Selected text:** select text in any app and press **Ctrl+Alt+S**, then choose Summarize, Translate, Fix writing or Explain, or type a question.
   The island asks the app to copy (Ctrl+Insert) and then puts your clipboard back; Windows clipboard history, if on, may keep the text.
 - **Screenshot:** press **Ctrl+Alt+A** or the camera button and drag around part of the screen. The picture is sent only when you press Send or an action.
@@ -70,12 +72,15 @@ dotnet run --project tests/FakeAi             # checks the AI connections agains
 dotnet run --project tests/FakeAi -- player   # plays two silent tracks, to try the media controls
 dotnet run --project tests/FakeAi -- media    # checks the media controls on those tracks
 dotnet run --project tests/FakeAi -- drop     # checks the hover animation (add a .png name to draw it)
+dotnet run --project tests/FakeAi -- update <older exe> <newer exe> <empty folder>   # a whole update, with two Debug builds
 ./publish.ps1                                 # builds the single exe into dist (exit the app first)
 ```
 
 To try the app without keys, run `dotnet run --project tests/FakeAi -- serve`, set
 `ISLAND_CLAUDE_URL=http://localhost:5599`, `ISLAND_OPENAI_URL=http://localhost:5599/v1`, `ISLAND_GEMINI_URL=http://localhost:5599/gemini`, `ISLAND_OLLAMA_URL=http://localhost:5599` and
 `ISLAND_SETTINGS=<an empty folder>`, then run a debug build. The key `ok` works; see `tests/FakeAi/Program.cs` for others.
+
+`tools/release.ps1 -Notes "What is new"` signs and publishes the version in `DynamicIsland.csproj`; `-Try` does everything but publish.
 
 ## Next
 
@@ -88,6 +93,8 @@ To try the app without keys, run `dotnet run --project tests/FakeAi -- serve`, s
   A redirect is never followed with a key, and other programs' `ANTHROPIC_` settings are ignored. Ollama is only reached on this PC, never through a proxy.
 - The AI can only answer. It cannot run programs, open files or change anything, so harmful text in a file or calendar cannot make it do so.
 - Calendars and files are treated as harmful until read: size, time and repeat limits, no external XML, and Join opens known meeting services only.
+- Updates come from the releases of this repository and are signed with a key that is not on GitHub. One that is unsigned, changed, older or for another app is refused.
+  Looking for one sends nothing about you; GitHub sees your IP address, as with any download.
 - What this cannot stop: a program already running under your Windows account can read what you can read. Set a spending limit on each API key.
 - `dotnet run --project tests/FakeAi -- attack` tries these attacks with made-up keys. Run it after every change to connections, calendar or files.
 - After changing a package, run `dotnet restore` and commit `packages.lock.json`; `publish.ps1` refuses packages that differ from it.

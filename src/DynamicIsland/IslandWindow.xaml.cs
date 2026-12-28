@@ -419,9 +419,9 @@ public partial class IslandWindow : Window
 
     public void OpenSettings() => OpenSettings(SettingsPage.Ai);
 
-    private void OpenSettings(SettingsPage page, string? provider = null)
+    public void OpenSettings(SettingsPage page, string? provider = null)
     {
-        if (_settingsWindow is not null) { _settingsWindow.Activate(); return; }
+        if (_settingsWindow is not null) { _settingsWindow.ShowPage(page); _settingsWindow.Activate(); return; }
         _settingsWindow = new SettingsWindow(_settings, page, provider) { TryShortcuts = RegisterHotkeys, LookChanged = ChangeLook };
         ShowPeek(false);
         Collapse();

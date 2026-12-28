@@ -19,7 +19,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Suggests a Windows Forms setting; this is a WPF app, which reads the manifest -->
     <NoWarn>$(NoWarn);WFAC010;WFO0003</NoWarn>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <!-- Drawn by tools/make-icon.py -->
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- No code from outside can be loaded at the start through DOTNET_STARTUP_HOOKS -->
@@ -47,6 +47,10 @@
     <Using Remove="System.Drawing" />
     <Using Include="System.IO" />
     <Using Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FakeAi" />
   </ItemGroup>
 
   <ItemGroup>

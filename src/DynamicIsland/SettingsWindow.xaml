@@ -165,6 +165,23 @@
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Updates" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="UpdateStatus" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
+                            <StackPanel x:Name="UpdateNews" Margin="0,0,0,10">
+                                <TextBlock x:Name="UpdateNotes" TextWrapping="Wrap" LineHeight="20"/>
+                                <TextBlock Foreground="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" Text="The island closes for a moment. Your settings and keys stay; the chat, a running timer and the file shelf are cleared."/>
+                            </StackPanel>
+                            <WrapPanel>
+                                <Button x:Name="UpdateButton" Style="{StaticResource Chip}" Click="Update_Click"/>
+                                <Button x:Name="UpdatePage" Style="{StaticResource Chip}" Content="Open the download page" Click="UpdatePage_Click"/>
+                            </WrapPanel>
+                            <TextBlock Text="Look for a new version once a day" Margin="0,14,0,8"/>
+                            <WrapPanel x:Name="UpdateChoices"/>
+                            <TextBlock Foreground="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0" Text="The app asks GitHub for the newest version. Nothing is installed until you click."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Group}">
                         <DockPanel>
                             <Image x:Name="AboutIcon" Width="56" Height="56" Margin="0,0,16,0" VerticalAlignment="Center"/>
                             <StackPanel VerticalAlignment="Center">

@@ -5,6 +5,8 @@
 //   dotnet run -- clipboard  checks that the clipboard is put back (it uses the real one, then restores it)
 //   dotnet run -- drop  checks the hover animation; add a .png name to draw it
 //   dotnet run -- attack  tries to steal made-up keys and to stop the app with harmful calendars and files
+//   dotnet run -- update <older exe> <newer exe> <empty folder>  goes through a whole update, with two Debug builds
+//   dotnet run -- signed <latest.json>  checks a signature of tools/release.ps1
 //   dotnet run -- serve keeps the server running for a debug build of the app (see README)
 // The last user message picks the behaviour: "refuse", "cut", "drop", "slow", otherwise a normal answer.
 // The key "bad" is rejected, "limit" gets a 429, "broke" gets OpenAI's no-credit error.
@@ -40,6 +42,8 @@ if (args.Contains("drop")) // checks the hover animation; "drop <file.png>" also
     return bad ? 1 : 0;
 }
 if (args.Contains("attack")) { var tried = await Attacks.RunAsync(); Console.WriteLine($"{tried.Count(t => t.Ok)} of {tried.Count} attacks stopped."); Environment.Exit(tried.All(t => t.Ok) ? 0 : 1); }
+if (args is ["update", var older, var newer, var place]) return Updates.Run(older, newer, place);
+if (args is ["signed", var signedFile]) { var right = Updater.IsSigned(File.ReadAllBytes(signedFile), File.ReadAllText(signedFile + ".sig"), Updater.Maker); Console.WriteLine($"{(right ? "ok  " : "FAIL")} the app takes this signature"); return right ? 0 : 1; }
 if (args.Contains("media")) return await CheckMediaAsync();
 if (args.Contains("player")) { await PlayAsync(); return 0; }
 
@@ -177,6 +181,24 @@ timer.Start(TimeSpan.FromMinutes(90)); Test("hours", timer.Text == "1:30:00");
 timer.Cancel(); Test("cancel", timer.State == TimerState.Idle && !timer.CheckFinished());
 Test("minutes typed", CountdownTimer.ParseMinutes(" 1,5 ") == TimeSpan.FromSeconds(90) && CountdownTimer.ParseMinutes("15") == TimeSpan.FromMinutes(15)
     && new[] { "", "0", "-5", "abc", "1000", "." }.All(s => CountdownTimer.ParseMinutes(s) is null));
+
+// Updates: only a newer version of this app with a proper sum counts, and the old file comes back when a new one cannot be put in place.
+{
+    string Feed(string version, string sha, string app = "DynamicIsland") => $$"""{"app":"{{app}}","version":"{{version}}","sha256":"{{sha}}","notes":" New "}""";
+    var (sum, now) = (new string('a', 64), new Version(1, 1, 0));
+    bool Refused(string json) { try { Updater.Read(json, now); return false; } catch (JsonException) { return true; } }
+    Test("a newer version counts", Updater.Read(Feed("1.10.0", sum), now) is { Notes: "New" });
+    Test("the same or an older one does not", Updater.Read(Feed("1.1.0", sum), now) is null && Updater.Read(Feed("1.0.9", sum), now) is null);
+    Test("a damaged feed is refused", new[] { Feed("1.6.0", "abc"), Feed("../1.6", sum), Feed("1.6", sum), "[]", "3", "null", "{}", "<html>" }.All(Refused));
+    Test("the feed of another app is refused", Refused(Feed("9.0.0", sum, "FluidDock")));
+    var folder = Directory.CreateTempSubdirectory("FakeAi").FullName;
+    var (target, with) = (Path.Combine(folder, "app.exe"), Path.Combine(folder, "new.exe"));
+    File.WriteAllText(target, "old"); File.WriteAllText(with, "new");
+    using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)) Test("a file in use is left alone", !Updater.Replace(target, with, 2) && File.ReadAllText(target) == "old" && !File.Exists(target + ".old"));
+    using (new FileStream(with, FileMode.Open, FileAccess.Read, FileShare.None)) Test("the old one comes back", !Updater.Replace(target, with, 2) && File.ReadAllText(target) == "old" && !File.Exists(target + ".old"));
+    Test("the new one takes its place", Updater.Replace(target, with, 2) && File.ReadAllText(target) == "new" && File.ReadAllText(target + ".old") == "old");
+    Directory.Delete(folder, true);
+}
 
 await Check(claude, "refusal", "ok", "refuse", error: "declined");
 await Check(openai, "no credit", "broke", "hello", error: "no API credit");

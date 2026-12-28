@@ -7,3 +7,8 @@ dist/
 .env
 *.local.json
 secrets.json
+# The key that signs updates, should a copy ever land here
+update-key
+*-key.txt
+# Promo videos, too large for the repository
+/DynamicIsland-video/

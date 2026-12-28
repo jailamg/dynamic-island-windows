@@ -25,6 +25,11 @@ public sealed class Settings
     /// <summary>Minutes before an event; 0 is off.</summary>
     public int RemindBefore { get; set; } = 10;
 
+    /// <summary>Looks once a day for a new version on GitHub.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    /// <summary>A new version is told once.</summary>
+    public string ToldOfVersion { get; set; } = "";
+
     private static string Folder
     {
         get
@@ -56,6 +61,7 @@ public sealed class Settings
         s.Hotkey ??= start.Hotkey;
         s.SelectionHotkey ??= start.SelectionHotkey;
         s.ScreenshotHotkey ??= start.ScreenshotHotkey;
+        s.ToldOfVersion ??= "";
         s.Models = (s.Models ?? []).Where(m => m.Value is not null).ToDictionary();
         s.EncryptedKeys = (s.EncryptedKeys ?? []).Where(k => k.Value is not null).ToDictionary();
         s.Calendars = (s.Calendars ?? []).Where(c => c is { Name: not null, EncryptedLink: not null }).ToList();

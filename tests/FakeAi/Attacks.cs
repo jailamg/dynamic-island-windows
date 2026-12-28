@@ -141,6 +141,18 @@ static class Attacks
             && Safe(() => { s.KeyFor("claude"); s.CalendarLinks(); s.ModelFor(new ClaudeProvider()); Look.From(s); }));
         var locked = Settings.Encrypt(Key);
         Test("settings: a key is stored encrypted", !locked.Contains(Key) && Settings.Decrypt(locked) == Key && !Encoding.UTF8.GetString(Convert.FromBase64String(locked)).Contains(Key));
+        // An update from someone else.
+        using (var maker = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256))
+        {
+            var q = maker.ExportParameters(false).Q;
+            var (latest, key) = (Encoding.UTF8.GetBytes("""{"app":"DynamicIsland","version":"9.0.0"}"""), Convert.ToBase64String([.. q.X!, .. q.Y!]));
+            var signature = Convert.ToBase64String(maker.SignData(latest, System.Security.Cryptography.HashAlgorithmName.SHA256));
+            Test("a right signature counts (so the next ones mean something)", Updater.IsSigned(latest, signature + "\n", key));
+            Test("an update signed with another key", !Updater.IsSigned(latest, signature, Updater.Maker));
+            Test("a signed update that was changed", !Updater.IsSigned([.. latest, 32], signature, key));
+            Test("a made-up signature", !new[] { "", "x", "AAAA", key }.Any(x => Updater.IsSigned(latest, x, key)));
+        }
+
         return results;
     }
 

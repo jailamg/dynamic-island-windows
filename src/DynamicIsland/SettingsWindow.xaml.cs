@@ -36,6 +36,7 @@ public partial class SettingsWindow : Window
         OpenCard(Providers.All.FirstOrDefault(p => p.Id == provider) ?? Providers.All.FirstOrDefault(p => !settings.IsReady(p)));
         AddLookChoices();
         AddStartupChoices();
+        AddUpdateChoices();
         ShowAbout();
         ShowCalendars();
         foreach (var (text, minutes) in Reminders)
@@ -62,6 +63,8 @@ public partial class SettingsWindow : Window
         Motion.To(PageMove, TranslateTransform.YProperty, page * 38, 420, Motion.Bouncy);
         Motion.Enter(PageHost, 0, 18, 380);
     }
+
+    public void ShowPage(SettingsPage page) => ((RadioButton)Pages.Children[(int)page]).IsChecked = true;
 
     /// <summary>Returns false when the settings could not be written.</summary>
     private bool Store()
@@ -340,6 +343,42 @@ public partial class SettingsWindow : Window
             StartupChoices.Children.Add(choice);
         }
     }
+
+    // ---- Updates ----
+
+    private void AddUpdateChoices()
+    {
+        foreach (var on in new[] { true, false })
+        {
+            var choice = new RadioButton { Content = on ? "On" : "Off", Style = (Style)FindResource("Choice"), IsChecked = on == _settings.CheckForUpdates };
+            AutomationProperties.SetName(choice, $"Look for updates: {(on ? "On" : "Off")}");
+            choice.Checked += (_, _) => { _settings.CheckForUpdates = on; Store(); };
+            UpdateChoices.Children.Add(choice);
+        }
+        Updater.Changed += ShowUpdate;
+        Closed += (_, _) => Updater.Changed -= ShowUpdate;
+        ShowUpdate();
+    }
+
+    private void ShowUpdate()
+    {
+        static Visibility If(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+        UpdateStatus.Text = Updater.Status;
+        UpdateStatus.Visibility = If(Updater.Status.Length > 0);
+        UpdateNotes.Text = Updater.Found?.Notes ?? "";
+        UpdateNotes.Visibility = If(UpdateNotes.Text.Length > 0);
+        UpdateNews.Visibility = UpdatePage.Visibility = If(Updater.Found is not null);
+        UpdateButton.Content = Updater.Found is { } found ? $"Update to {found.Version}" : "Check for updates";
+        UpdateButton.IsEnabled = !Updater.Busy;
+    }
+
+    private async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (Updater.Found is null) await Updater.CheckAsync(quiet: false);
+        else if (await Updater.InstallAsync()) Application.Current.Shutdown();
+    }
+
+    private void UpdatePage_Click(object sender, RoutedEventArgs e) => OpenLink(Updater.Page);
 
     // ---- Calendar ----
 
